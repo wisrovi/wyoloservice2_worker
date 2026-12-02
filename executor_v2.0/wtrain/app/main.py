@@ -19,7 +19,7 @@ setproctitle("wtrain-service")
 console = Console()
 
 # WORKER/EXECUTOR VERSION
-__VERSION__ = "2.2.47"
+__VERSION__ = "2.2.48"
 
 
 def _force_unlock(path: str) -> None:
