@@ -367,6 +367,13 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.48 - 2026-12-01
+*   **Task Identifier Preservation:** Updated `get_complete_config` in `config_manager.py` to preserve user/invoker `task_id` (`user_dict["task_id"]` or `TASK_ID` environment variable) instead of overwriting it with `"test_training_001"`.
+*   **Redis Port Alignment:** Updated default `REDIS_PORT` in `config.yaml` from `23438` (Redis Commander UI) to `23437` (Redis server).
+*   **CIFS Mount Hardening & Password Masking:** Masked Samba `CIFS_PASS` in container logs, added SMB `vers=3.0` / `vers=2.1` fallback with soft timeouts, aligned `.dvc/config` `[remote "minio"]` endpoint URL (`http://${CONTROL_HOST}:23439`), and verified real `/proc/mounts` mount status prior to write probes.
+*   **Redis Error Diagnostics Publishing:** Upgraded `error_capture` (`v1.1`) to publish uncaught pipeline step tracebacks to `wyolo:errors:*` via `wredis.hash.RedisHashManager`.
+*   **Version Update:** Bumped worker/executor version to v2.2.48.
+
 ### Version 2.2.46 - 2026-11-16
 *   **Residual Artifact Prevention in extras:** Removed the directory preservation exception `if item == "extras"` in `main.py`, guaranteeing complete purging of `/wyolo/worker/train_service_results` and `extras/` prior to every new training session. Prevents heatmaps and predictions from prior runs from persisting into subsequent experiments.
 *   **Version Update:** Bumped worker/executor version to v2.2.46.
@@ -424,12 +431,12 @@ If you use this project in academic research, you are required to cite this repo
 
 ---
 
-## 👤 Autor & Afiliación Oficial
+## 👤 Author & Official Affiliation
 
 * **William Steve Rodriguez Villamizar (Wisrovi)**
-* **Cargo:** Principal AI Engineer & Applied AI Solutions Architect | Scientific Researcher
+* **Role:** Principal AI Engineer & Applied AI Solutions Architect | Scientific Researcher
 * 📧 **Email:** [wisrovi.rodriguez@gmail.com](mailto:wisrovi.rodriguez@gmail.com)
-* 🌐 **Portal Oficial:** [wisrovi.dev](https://wisrovi.dev)
+* 🌐 **Official Portal:** [wisrovi.dev](https://wisrovi.dev)
 * 💼 **LinkedIn:** [wisrovi-rodriguez](https://www.linkedin.com/in/wisrovi-rodriguez/)
 * 🆔 **ORCID:** [0009-0005-0710-1861](https://orcid.org/0009-0005-0710-1861)
 * 📦 **PyPI:** [pypi.org/user/wisrovi/](https://pypi.org/user/wisrovi/)
