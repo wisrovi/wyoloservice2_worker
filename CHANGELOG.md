@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.48] - 2026-12-01
+### Fixed
+- **Task Identifier Preservation (`config_manager.py`):** Fixed `get_complete_config` so `user_dict.get("task_id")`, `TASK_ID` env var, or `base_config.get("task_id")` is preserved instead of overwriting every run's `task_id` with hardcoded `"test_training_001"`.
+- **Redis Broker Port Default (`config.yaml`):** Corrected fallback `REDIS_PORT` from `23438` (Redis Commander UI) to `23437` (Redis server port).
+- **Hardened CIFS Mount & Credential Masking (`mount-cifs.sh`):** Masked plaintext `CIFS_PASS` in container startup banners (`********`), added SMB protocol negotiation fallback (`vers=3.0` → `vers=2.1` → default) with resilient options (`noserverino,soft,timeo=150,retrans=3`), fixed DVC remote header (`[remote "minio"]` on `http://${CONTROL_HOST}:${MINIO_PORT}` port `23439`), and verified real `/proc/mounts` status before touch-probing `/wyolo/control_server/datasets`.
+- **Pipeline Error Diagnostics Publishing (`error_capture.py`):** Upgraded `error_capture` (`v1.1`) to publish uncaught step exceptions directly to `wyolo:errors:{yy-mm-dd}:{study_id}:{HH-MM}` in Redis via `wredis.hash.RedisHashManager` so Cluster Control Diagnostics surfaces real worker failures immediately.
+- Bumped worker/executor version to `2.2.48`.
+
 ## [2.2.46] - 2026-11-16
 ### Fixed
 - **Residual Artifact Prevention in extras:** Removed the directory preservation exception `if item == "extras"` in `main.py`, guaranteeing complete purging of `/wyolo/worker/train_service_results` and `extras/` prior to every new training session. Prevents heatmaps and predictions from prior runs from persisting into subsequent experiments.
