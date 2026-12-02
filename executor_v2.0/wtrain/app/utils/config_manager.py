@@ -169,7 +169,12 @@ def get_complete_config(user_config: str) -> Tuple[Dict[str, Any], str]:
 
     final_config = merge_configs(default_config=base_config, user_config=user_dict)
     final_config["config_path"] = user_config
-    final_config["task_id"] = base_config.get("task_id", "default_task")
+    resolved_task_id = (
+        user_dict.get("task_id")
+        or os.getenv("TASK_ID")
+        or base_config.get("task_id", "default_task")
+    )
+    final_config["task_id"] = str(resolved_task_id)
 
     tempfile_dir = final_config.get("tempfile", "/tmp")
     os.makedirs(tempfile_dir, exist_ok=True)
