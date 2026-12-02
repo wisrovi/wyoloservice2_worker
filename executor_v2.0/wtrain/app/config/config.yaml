@@ -7,7 +7,7 @@ minio:
   MINIO_BUCKET: models
 redis:
   REDIS_HOST: localhost
-  REDIS_PORT: 23438
+  REDIS_PORT: 23437
   REDIS_DB: 0
   REDIS_PASSWORD: ""
   TOPIC: training_queue
