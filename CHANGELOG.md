@@ -3,6 +3,15 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.49] - 2026-12-02
+### Fixed
+- **Executor Watchdog Timer (`main.py`):** Changed `TaskTimer("wtrain_TaskTimer", timeout_seconds=900)` to `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` so multi-hour YOLO training runs complete without premature 15-minute timeout termination.
+- **MLflow & MinIO S3 Environment Precedence (`config_manager.py`):** Honored explicit `MLFLOW_TRACKING_URI`, `MLFLOW_S3_ENDPOINT_URL`, `MINIO_PORT`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` environment variables before falling back to `CIFS_USER`/`CIFS_PASS` or `config.yaml` defaults.
+- **Call-Time Redis Endpoint & Second-Precision Keys (`publish_results.py`, `error_capture.py`):** Resolved `REDIS_HOST` (`REDIS_HOST` or `CONTROL_HOST`) and `REDIS_PORT` dynamically at call time and included `%H-%M-%S` plus `task_id[:8]` suffixes in `wyolo:results:*` and `wyolo:errors:*` keys so fast trials completing within the same minute never overwrite each other.
+- **Dynamic Trial Number (`train.py`):** Parsed `TRIAL_ID` env var (when integer-convertible) or `config.get("trial_number", 1)` for `create_trainer` instead of hardcoding `1`.
+- **Application Coverage Target (`coverage.sh`):** Updated `--cov` target from `--cov=tests` to `--cov=executor_v2.0/wtrain/app`.
+- Bumped worker/executor version to `2.2.49`.
+
 ## [2.2.48] - 2026-12-01
 ### Fixed
 - **Task Identifier Preservation (`config_manager.py`):** Fixed `get_complete_config` so `user_dict.get("task_id")`, `TASK_ID` env var, or `base_config.get("task_id")` is preserved instead of overwriting every run's `task_id` with hardcoded `"test_training_001"`.
