@@ -12,7 +12,29 @@ from ..check.check_dataset import DATASET_FOLDER
 from utils.config_manager import get_complete_config, get_user_config
 
 
-@step(name="train_model", version="v1.0", tags=["train_model"])
+def resolve_trial_number(config_dict: Dict[str, Any]) -> int:
+    """Resolve trial number from TRIAL_ID environment variable or config dictionary.
+
+    Args:
+        config_dict (Dict[str, Any]): Merged user and base configuration dictionary.
+
+    Returns:
+        int: Resolved integer trial index (defaults to 1 when unspecified).
+    """
+    raw_env = os.getenv("TRIAL_ID", "").strip()
+    if raw_env:
+        try:
+            return int(raw_env)
+        except ValueError:
+            pass
+    raw_cfg = config_dict.get("trial_number", 1)
+    try:
+        return int(raw_cfg)
+    except (ValueError, TypeError):
+        return 1
+
+
+@step(name="train_model", version="v1.1", tags=["train_model"])
 @to_obj(UserInput)
 def train_model(data_input: UserInput) -> Dict[str, Any]:
     """Execute model training based on the resolved user and base YAML configuration.
@@ -42,8 +64,9 @@ def train_model(data_input: UserInput) -> Dict[str, Any]:
         with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(config_dict, f)
 
+        trial_num = resolve_trial_number(config_dict)
         trainer, request_config = create_trainer(
-            config_path=config_path, trial_number=1
+            config_path=config_path, trial_number=trial_num
         )
 
         if "train" in request_config:
