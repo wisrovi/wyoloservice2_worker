@@ -19,7 +19,7 @@ setproctitle("wtrain-service")
 console = Console()
 
 # WORKER/EXECUTOR VERSION
-__VERSION__ = "2.2.48"
+__VERSION__ = "2.2.49"
 
 
 def _force_unlock(path: str) -> None:
@@ -114,8 +114,9 @@ def main(user_config_train: Dict[str, Any]) -> Dict[str, Any]:
             except Exception as clean_error:
                 print(f"Failed to clean {item_path}: {clean_error}")
 
+    executor_timeout = int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))
     with ResourceMonitor("wtrain_ResourceMonitor") as monitor:
-        with TaskTimer("wtrain_TaskTimer", timeout_seconds=900) as timer:
+        with TaskTimer("wtrain_TaskTimer", timeout_seconds=executor_timeout) as timer:
             results = worker_wtrain_pipeline.run(user_config_train)
 
     print("\nResource Summary:")
