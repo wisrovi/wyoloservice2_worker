@@ -367,6 +367,13 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.49 - 2026-12-02
+*   **Configurable Executor TaskTimer Ceiling (`main.py`):** Replaced the hardcoded `900s` (15-minute) `TaskTimer` ceiling with `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` (`15.6h` default) so multi-hour training runs are never prematurely aborted by the internal timer.
+*   **Explicit MLflow & MinIO S3 Environment Precedence (`config_manager.py`):** Honored explicit `MLFLOW_TRACKING_URI`, `MLFLOW_S3_ENDPOINT_URL`, `MINIO_PORT`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` environment variables instead of overwriting them with `CIFS_USER`/`CIFS_PASS` or hardcoded ports.
+*   **Dynamic Call-Time Redis Resolution & Collision-Free Keys (`publish_results.py`, `error_capture.py`):** Resolved `REDIS_HOST` and `REDIS_PORT` at call time rather than import time, and included `%H-%M-%S` timestamps plus `task_id[:8]` suffixes in `wyolo:results:*`, `wyolo:errors:*`, and `wyolo:request:*` Redis keys.
+*   **Trial Index Resolution (`train.py`):** Parsed integer-convertible `TRIAL_ID` environment variable or `config.get("trial_number", 1)` instead of hardcoding `trial_number=1`.
+*   **Version Update:** Bumped worker/executor version to v2.2.49.
+
 ### Version 2.2.48 - 2026-12-01
 *   **Task Identifier Preservation:** Updated `get_complete_config` in `config_manager.py` to preserve user/invoker `task_id` (`user_dict["task_id"]` or `TASK_ID` environment variable) instead of overwriting it with `"test_training_001"`.
 *   **Redis Port Alignment:** Updated default `REDIS_PORT` in `config.yaml` from `23438` (Redis Commander UI) to `23437` (Redis server).
