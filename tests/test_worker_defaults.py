@@ -249,3 +249,161 @@ def test_error_capture_extracts_study_id():
         user_config=SimpleNamespace(sweeper=SimpleNamespace(study_name="sweep-alpha"))
     )
     assert error_capture_mod._extract_study_id(ctx2) == "sweep-alpha"
+
+
+def test_config_manager_honors_explicit_mlflow_and_s3_env_vars(tmp_path, monkeypatch):
+    """Validates that get_base_config honors explicit MLFLOW_TRACKING_URI, MLFLOW_S3_ENDPOINT_URL, and AWS keys.
+
+    Ensures explicit S3/MLflow environment variables are never overwritten by CIFS_USER, CIFS_PASS,
+    or hardcoded localhost ports from config.yaml.
+    """
+    import builtins
+    import importlib.util
+    import yaml
+
+    mod_path = os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "executor_v2.0",
+            "wtrain",
+            "app",
+            "utils",
+            "config_manager.py",
+        )
+    )
+    spec = importlib.util.spec_from_file_location("worker_config_manager_env", mod_path)
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+
+    cfg_dir = tmp_path / "cfg_out"
+    cfg_dir.mkdir(parents=True)
+    app_cfg = tmp_path / "base_cfg.yaml"
+    app_cfg.write_text(
+        yaml.safe_dump(
+            {
+                "mlflow": {"MLFLOW_TRACKING_URI": "http://localhost:23435"},
+                "minio": {"MINIO_ENDPOINT": "http://localhost:23439", "MINIO_ID": "mlflow", "MINIO_SECRET_KEY": "old"},
+                "dvc": {"MINIO_ENDPOINT": "http://localhost:23439"},
+                "redis": {"REDIS_HOST": "localhost", "REDIS_PORT": 23437},
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    real_open = builtins.open
+    real_exists = os.path.exists
+
+    def fake_exists(p):
+        if p == "/app/config/config.yaml":
+            return True
+        return real_exists(p)
+
+    def fake_open(p, mode="r", *args, **kwargs):
+        if p == "/app/config/config.yaml":
+            return real_open(app_cfg, mode, *args, **kwargs)
+        if p == "/config/final_config.yaml":
+            return real_open(cfg_dir / "final_config.yaml", mode, *args, **kwargs)
+        return real_open(p, mode, *args, **kwargs)
+
+    monkeypatch.setattr(os, "makedirs", lambda *_a, **_kw: None)
+    monkeypatch.setattr(os.path, "exists", fake_exists)
+    monkeypatch.setattr(builtins, "open", fake_open)
+    monkeypatch.setattr(cm.mlflow, "set_tracking_uri", lambda _u: None)
+
+    monkeypatch.setenv("CONTROL_HOST", "192.168.10.252")
+    monkeypatch.setenv("CIFS_USER", "<samba_user>")
+    monkeypatch.setenv("CIFS_PASS", "<samba_pass>")
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://mlflow-k8s.svc:30435")
+    monkeypatch.setenv("MLFLOW_S3_ENDPOINT_URL", "http://minio-k8s.svc:30439")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "<s3_access_key>")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "<s3_secret_key>")
+    monkeypatch.setenv("REDIS_HOST", "redis-k8s.svc")
+    monkeypatch.setenv("REDIS_PORT", "6379")
+
+    cm.get_base_config()
+    saved = yaml.safe_load((cfg_dir / "final_config.yaml").read_text(encoding="utf-8"))
+
+    assert saved["mlflow"]["MLFLOW_TRACKING_URI"] == "http://mlflow-k8s.svc:30435"
+    assert saved["minio"]["MINIO_ENDPOINT"] == "http://minio-k8s.svc:30439"
+    assert saved["minio"]["MINIO_ID"] == "<s3_access_key>"
+    assert saved["minio"]["MINIO_SECRET_KEY"] == "<s3_secret_key>"
+    assert saved["redis"]["REDIS_HOST"] == "redis-k8s.svc"
+    assert saved["redis"]["REDIS_PORT"] == 6379
+    assert os.environ["AWS_ACCESS_KEY_ID"] == "<s3_access_key>"
+    assert os.environ["MLFLOW_S3_ENDPOINT_URL"] == "http://minio-k8s.svc:30439"
+
+
+def test_publish_results_and_error_capture_dynamic_redis_and_second_keys(monkeypatch):
+    """Validates call-time REDIS_HOST/REDIS_PORT resolution and %H-%M-%S + task_id[:8] Redis keys.
+
+    Also verifies executor timeout default (56160s) and __VERSION__ == '2.2.49' in main.py.
+    """
+    import importlib.util
+    import re
+
+    pub_path = os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "executor_v2.0",
+            "wtrain",
+            "app",
+            "states",
+            "publish_results",
+            "publish_results.py",
+        )
+    )
+    spec_pub = importlib.util.spec_from_file_location("worker_publish_results", pub_path)
+    pub_mod = importlib.util.module_from_spec(spec_pub)
+    spec_pub.loader.exec_module(pub_mod)
+
+    err_path = os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "executor_v2.0",
+            "wtrain",
+            "app",
+            "states",
+            "error_process",
+            "error_capture.py",
+        )
+    )
+    spec_err = importlib.util.spec_from_file_location("worker_error_capture_v2", err_path)
+    err_mod = importlib.util.module_from_spec(spec_err)
+    spec_err.loader.exec_module(err_mod)
+
+    monkeypatch.setenv("REDIS_HOST", "10.99.0.12")
+    monkeypatch.setenv("REDIS_PORT", "26379")
+    assert pub_mod._resolve_redis_endpoint() == ("10.99.0.12", 26379)
+    assert err_mod._resolve_redis_endpoint() == ("10.99.0.12", 26379)
+
+    r_key = pub_mod._make_key("wyolo:results", {"study_id": "study-77", "task_id": "abcdef1234567890"})
+    assert re.match(r"^wyolo:results:\d{2}-\d{2}-\d{2}:study-77:\d{2}-\d{2}-\d{2}:abcdef12$", r_key)
+
+    e_key = err_mod._build_error_redis_key({"user_config": {"study_id": "study-77", "task_id": "9876543210fedcba"}})
+    assert re.match(r"^wyolo:errors:\d{2}-\d{2}-\d{2}:study-77:\d{2}-\d{2}-\d{2}:98765432$", e_key)
+
+    main_path = os.path.abspath(
+        os.path.join(os.path.dirname(__file__), "..", "executor_v2.0", "wtrain", "app", "main.py")
+    )
+    main_src = open(main_path, encoding="utf-8").read()
+    assert '__VERSION__ = "2.2.49"' in main_src
+    assert 'os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160")' in main_src
+
+    train_path = os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            "..",
+            "executor_v2.0",
+            "wtrain",
+            "app",
+            "states",
+            "train",
+            "train.py",
+        )
+    )
+    train_src = open(train_path, encoding="utf-8").read()
+    assert "resolve_trial_number" in train_src
+    assert 'os.getenv("TRIAL_ID"' in train_src
