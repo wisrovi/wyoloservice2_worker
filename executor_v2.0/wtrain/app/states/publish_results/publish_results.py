@@ -3,12 +3,20 @@
 from datetime import datetime
 import os
 from types import SimpleNamespace
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 from wpipe import step, to_obj
 from wredis.hash import RedisHashManager
 
-REDIS_PORT = 23437
-REDIS_HOST = os.getenv("CONTROL_HOST", "localhost")
+
+def _resolve_redis_endpoint() -> Tuple[str, int]:
+    """Resolve Redis host and port dynamically at call time from environment variables.
+
+    Returns:
+        Tuple[str, int]: Resolved (redis_host, redis_port).
+    """
+    host = os.getenv("REDIS_HOST") or os.getenv("CONTROL_HOST", "localhost")
+    port = int(os.getenv("REDIS_PORT", "23437"))
+    return host, port
 
 
 def _to_dict(obj: Any) -> Dict[str, Any]:
@@ -61,11 +69,27 @@ def _get_study_id(user_config: Any) -> str:
     sweeper = cfg.get("sweeper", {})
     if not isinstance(sweeper, dict):
         sweeper = _to_dict(sweeper)
-    return str(sweeper.get("study_name", "unknown"))
+    return str(sweeper.get("study_name") or os.getenv("STUDY_ID", "unknown"))
+
+
+def _get_short_task_id(user_config: Any) -> str:
+    """Extract short 8-character task identifier suffix when available.
+
+    Args:
+        user_config (Any): User configuration structure.
+
+    Returns:
+        str: Up to 8-char task ID string, or empty string when unavailable.
+    """
+    cfg = _to_dict(user_config)
+    raw_tid = str(cfg.get("task_id") or os.getenv("TASK_ID", "")).strip()
+    if not raw_tid or raw_tid in ("unknown", "default_task"):
+        return ""
+    return raw_tid[:8]
 
 
 def _make_key(prefix: str, user_config: Any) -> str:
-    """Generate time-stamped Redis key path.
+    """Generate collision-free second-precision Redis key path with optional task_id suffix.
 
     Args:
         prefix (str): Redis key namespace prefix.
@@ -76,12 +100,15 @@ def _make_key(prefix: str, user_config: Any) -> str:
     """
     now = datetime.now()
     date_str = now.strftime("%y-%m-%d")
-    time_str = now.strftime("%H-%M")
+    time_str = now.strftime("%H-%M-%S")
     sid = _get_study_id(user_config)
+    short_tid = _get_short_task_id(user_config)
+    if short_tid:
+        return f"{prefix}:{date_str}:{sid}:{time_str}:{short_tid}"
     return f"{prefix}:{date_str}:{sid}:{time_str}"
 
 
-@step(name="publish_request_redis", version="v1.0", tags=["publish"])
+@step(name="publish_request_redis", version="v1.1", tags=["publish"])
 @to_obj
 def publish_request_redis(data_input: Any) -> Dict[str, Any]:
     """Publish requested training job configuration to Redis hash store.
@@ -93,7 +120,8 @@ def publish_request_redis(data_input: Any) -> Dict[str, Any]:
         Dict[str, Any]: Empty acknowledgment dictionary.
     """
     data = _to_dict(data_input)
-    hm = RedisHashManager(host=REDIS_HOST, port=REDIS_PORT)
+    redis_host, redis_port = _resolve_redis_endpoint()
+    hm = RedisHashManager(host=redis_host, port=redis_port)
 
     user_config = data.get("user_config")
     request_key = _make_key("wyolo:request", user_config)
@@ -110,7 +138,7 @@ def publish_request_redis(data_input: Any) -> Dict[str, Any]:
     return {}
 
 
-@step(name="publish_results_redis", version="v1.0", tags=["publish"])
+@step(name="publish_results_redis", version="v1.1", tags=["publish"])
 @to_obj
 def publish_results_redis(data_input: Any) -> Dict[str, Any]:
     """Publish final accuracy metrics or error diagnostics to Redis hash store.
@@ -122,7 +150,8 @@ def publish_results_redis(data_input: Any) -> Dict[str, Any]:
         Dict[str, Any]: Empty acknowledgment dictionary.
     """
     data = _to_dict(data_input)
-    hm = RedisHashManager(host=REDIS_HOST, port=REDIS_PORT)
+    redis_host, redis_port = _resolve_redis_endpoint()
+    hm = RedisHashManager(host=redis_host, port=redis_port)
 
     user_config = data.get("user_config")
     results_trained_model = data.get("results_trained_model")
