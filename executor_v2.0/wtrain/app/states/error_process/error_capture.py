@@ -3,15 +3,24 @@
 from datetime import datetime
 import os
 from types import SimpleNamespace
-from typing import Any, Dict
+from typing import Any, Dict, Tuple
 from loguru import logger
 from wpipe import to_obj
 from wpipe.decorators import step
 from wredis.hash import RedisHashManager
 
 ERROR_LOG_FOLDER = "/results/errors"
-REDIS_PORT = int(os.getenv("REDIS_PORT", "23437"))
-REDIS_HOST = os.getenv("CONTROL_HOST", "localhost")
+
+
+def _resolve_redis_endpoint() -> Tuple[str, int]:
+    """Resolve Redis host and port dynamically at call time from environment variables.
+
+    Returns:
+        Tuple[str, int]: Resolved (redis_host, redis_port).
+    """
+    host = os.getenv("REDIS_HOST") or os.getenv("CONTROL_HOST", "localhost")
+    port = int(os.getenv("REDIS_PORT", "23437"))
+    return host, port
 
 
 def _extract_study_id(context: Any) -> str:
@@ -43,7 +52,55 @@ def _extract_study_id(context: Any) -> str:
     return str(os.getenv("STUDY_ID", "unknown"))
 
 
-@step(name="error_capture", version="v1.1", tags=["error_capture"])
+def _extract_short_task_id(context: Any) -> str:
+    """Resolve short 8-character task identifier from context or TASK_ID env var.
+
+    Args:
+        context (Any): Execution context state at time of exception.
+
+    Returns:
+        str: Short task identifier or empty string.
+    """
+    ctx_dict: Dict[str, Any] = {}
+    if isinstance(context, dict):
+        ctx_dict = context
+    elif isinstance(context, SimpleNamespace):
+        ctx_dict = vars(context)
+
+    user_cfg = ctx_dict.get("user_config")
+    if isinstance(user_cfg, SimpleNamespace):
+        user_cfg = vars(user_cfg)
+
+    raw_tid = ""
+    if isinstance(user_cfg, dict) and user_cfg.get("task_id"):
+        raw_tid = str(user_cfg["task_id"]).strip()
+    elif ctx_dict.get("task_id"):
+        raw_tid = str(ctx_dict["task_id"]).strip()
+    else:
+        raw_tid = str(os.getenv("TASK_ID", "")).strip()
+
+    if not raw_tid or raw_tid in ("unknown", "default_task"):
+        return ""
+    return raw_tid[:8]
+
+
+def _build_error_redis_key(context: Any) -> str:
+    """Build collision-free Redis error key with second precision and short task_id suffix.
+
+    Args:
+        context (Any): Execution context state.
+
+    Returns:
+        str: Formatted wyolo:errors Redis key.
+    """
+    study_id = _extract_study_id(context)
+    short_tid = _extract_short_task_id(context)
+    now = datetime.now()
+    base = f"wyolo:errors:{now.strftime('%y-%m-%d')}:{study_id}:{now.strftime('%H-%M-%S')}"
+    return f"{base}:{short_tid}" if short_tid else base
+
+
+@step(name="error_capture", version="v1.2", tags=["error_capture"])
 @to_obj
 def error_capture(context: Any, error: Dict[str, Any]) -> Any:
     """Handle uncaught step exceptions, logging diagnostics and publishing to Redis.
@@ -65,10 +122,9 @@ def error_capture(context: Any, error: Dict[str, Any]) -> Any:
     logger.error(f"Error Traceback: {error.get('error_traceback')}")
 
     try:
-        study_id = _extract_study_id(context)
-        now = datetime.now()
-        error_key = f"wyolo:errors:{now.strftime('%y-%m-%d')}:{study_id}:{now.strftime('%H-%M')}"
-        hm = RedisHashManager(host=REDIS_HOST, port=REDIS_PORT)
+        error_key = _build_error_redis_key(context)
+        redis_host, redis_port = _resolve_redis_endpoint()
+        hm = RedisHashManager(host=redis_host, port=redis_port)
         hm.create_hash(
             error_key,
             "error",
