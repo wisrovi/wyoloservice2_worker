@@ -1,0 +1,24 @@
+{
+  "radar_heading": "Perfil Multidimensional de Calidad del Modelo (6 Ejes)",
+  "radar_caption": "Figura: Perfil de calidad normalizado (0-100%) combinando precisión, XAI, calibración y robustez.",
+  "loss_curve_caption": "Figura: Curva de convergencia por época (Train Loss vs Validation Loss) extraída de results.csv.",
+  "split_balance_caption": "Figura: Distribución de imágenes por split (Train / Validation / Test).",
+  "gates_heading": "Matriz de Aceptación para Paso a Producción (Quality Gates)",
+  "gates_headers": ["Criterio de Validación", "Umbral Exigido", "Valor Medido", "Estado"],
+  "risk_heading": "Matriz de Riesgos Técnicos y Plan de Mitigación",
+  "risk_headers": ["Riesgo Detectado", "Severidad", "Evidencia Observada", "Acción de Mitigación Recomendada"],
+  "baseline_heading": "Comparativa de Evolución frente al Run Anterior (MLflow Baseline Delta)",
+  "signoff_heading": "Control Documental, Trazabilidad y Contacto Oficial",
+  "glossary_rows_10": [
+    ["mAP@50 / mAP@50-95", "Precisión media promedio con umbral IoU >= 0.50 o promedio 0.50–0.95."],
+    ["Eigen-CAM Deletion AUC", "Área bajo la curva al ocultar píxeles más activados; menor valor = mayor fidelidad causal."],
+    ["Insertion AUC", "Área bajo la curva al insertar píxeles más relevantes; mayor valor = mejor focalización."],
+    ["ECE (Calibration Error)", "Error esperado de calibración entre confianza predicha y acierto real."],
+    ["FGSM Adversarial", "Ataque por gradiente (Fast Gradient Sign Method) para medir resiliencia ante perturbaciones."],
+    ["FID (Domain Shift)", "Fréchet Inception Distance entre distribuciones de características origen vs destino."],
+    ["Silhouette Score", "Cohesión y separación geométrica de clases en el espacio latente [-1, 1]."],
+    ["Bootstrap CI (95%)", "Intervalo de confianza estadístico por remuestreo sobre el conjunto de evaluación."],
+    ["TensorRT FP16 / INT8", "Cuantización de precisión reducida para acelerar inferencia en GPU/Edge sin pérdida crítica."],
+    ["Air-Gapped MLOps", "Ejecución aislada sin salida a internet garantizada por NetworkPolicy en Kubernetes."]
+  ]
+}
