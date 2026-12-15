@@ -12,6 +12,7 @@ from utils.report_deep_audit import append_deep_forensic_annex
 from utils.report_docx_helpers import _shade_cell
 from utils.report_enterprise_blocks import append_enterprise_audit_chapters
 from utils.report_html_helper import build_html_report
+from utils.report_polish import remove_leading_blank_pages
 from utils.report_sections_extra import append_latency_and_glossary, apply_pagination_and_footer
 from utils.report_template_filler import fill_official_template
 from utils.study_telemetry_reader import (
@@ -146,12 +147,17 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
         template_docx, results_root, meta, ds_stats, hw_info, csv_metrics,
         xai_pairs, hp_rows, suggested_yaml_text, i18n,
     )
+    remove_leading_blank_pages(doc)
     xai_entries, extras_entries = append_xai_and_extras_appendices(doc, results_root, xai_pairs, i18n)
     comp = load_json_dict(os.path.join(results_root, "extras", "complexity", "hardware_profile.json"))
     gflops = float(comp.get("gflops", 0.0) or 0.0)
     append_latency_and_glossary(doc, gflops, ds_stats.get("classes", []), i18n)
     append_enterprise_audit_chapters(doc, results_root, report_dir, study_name, meta["run_id"], fitness, ds_stats, csv_metrics, i18n)
-    append_deep_forensic_annex(doc, results_root, report_dir, study_name, fitness, csv_metrics, src_cfg if isinstance(src_cfg, dict) else {}, i18n)
+    append_deep_forensic_annex(
+        doc, results_root, report_dir, study_name, fitness, csv_metrics,
+        src_cfg if isinstance(src_cfg, dict) else {}, i18n,
+        task_style=task_style, model_name=model_name,
+    )
     _apply_intermediate_page_bg(doc, os.path.join(templates_dir, "paginas_intermedias_word.jpeg"))
     apply_pagination_and_footer(doc, study_name, meta["run_id"])
 
