@@ -134,7 +134,11 @@ def append_latency_and_glossary(
         ["Eigen-CAM Deletion AUC", "Area under curve when masking top activated pixels; lower is better."],
         ["ECE", "Expected Calibration Error between confidence and accuracy."],
     ]
-    add_styled_table(doc, ["Term", "Operational Definition (NeuralForge AI)"], i18n.get("glossary_rows", default_glossary))
+    add_styled_table(
+        doc,
+        ["Term", "Operational Definition (NeuralForge AI)"],
+        i18n.get("glossary_rows_10", i18n.get("glossary_rows", default_glossary)),
+    )
 
 
 def insert_shaded_code_before(doc: Document, anchor_p: Any, code_text: str) -> None:
