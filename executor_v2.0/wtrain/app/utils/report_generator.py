@@ -8,7 +8,9 @@ import yaml
 
 from utils.hyperparam_advisor import export_suggested_config_yaml
 from utils.report_appendices import append_xai_and_extras_appendices
+from utils.report_docx_helpers import _shade_cell
 from utils.report_html_helper import build_html_report
+from utils.report_sections_extra import append_latency_and_glossary, apply_pagination_and_footer
 from utils.report_template_filler import fill_official_template
 from utils.study_telemetry_reader import (
     collect_dataset_stats,
@@ -36,20 +38,15 @@ def _apply_intermediate_page_bg(doc: Any, bg_image_path: str) -> None:
             rel.target_part._blob = img_bytes
 
 
-def _load_i18n(templates_dir: str) -> Dict[str, str]:
-    """Load localized report prompts from templates/report_i18n_es.json.
-
-    Args:
-        templates_dir (str): Path to templates directory.
-
-    Returns:
-        Dict[str, str]: Dictionary of template strings and prompts.
-    """
-    path = os.path.join(templates_dir, "report_i18n_es.json")
-    if os.path.isfile(path):
-        with open(path, "r", encoding="utf-8") as fh:
-            return json.load(fh)
-    return {}
+def _load_i18n(templates_dir: str) -> Dict[str, Any]:
+    """Load localized report prompts from templates/report_i18n_es.json and extra strings."""
+    merged: Dict[str, Any] = {}
+    for fname in ("report_i18n_es.json", "report_i18n_extra_es.json"):
+        path = os.path.join(templates_dir, fname)
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as fh:
+                merged.update(json.load(fh))
+    return merged
 
 
 def _convert_docx_to_pdf(docx_path: str, out_dir: str) -> str:
@@ -148,7 +145,11 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
         xai_pairs, hp_rows, suggested_yaml_text, i18n,
     )
     xai_entries, extras_entries = append_xai_and_extras_appendices(doc, results_root, xai_pairs, i18n)
+    comp = load_json_dict(os.path.join(results_root, "extras", "complexity", "hardware_profile.json"))
+    gflops = float(comp.get("gflops", 0.0) or 0.0)
+    append_latency_and_glossary(doc, gflops, ds_stats.get("classes", []), i18n)
     _apply_intermediate_page_bg(doc, os.path.join(templates_dir, "paginas_intermedias_word.jpeg"))
+    apply_pagination_and_footer(doc, study_name, meta["run_id"])
 
     docx_path = os.path.join(report_dir, f"{safe_study}_report.docx")
     doc.save(docx_path)
