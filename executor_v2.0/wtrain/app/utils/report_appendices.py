@@ -6,8 +6,8 @@ from typing import Any, Dict, List, Tuple
 from docx import Document
 from docx.shared import Inches, Pt
 
+from utils.chart_explainer import explain_extras_chart, explain_xai_sample
 from utils.extras_formatter import format_extras_section
-from utils.ollama_vlm_client import describe_image_with_vlm
 from utils.report_docx_helpers import _shade_cell, add_image_block, add_section_heading, add_styled_table, NAVY_HEX, RGBColor, SLATE_RGB
 from utils.study_telemetry_reader import load_json_dict
 
@@ -63,12 +63,10 @@ def append_xai_and_extras_appendices(
     doc.add_page_break()
     add_section_heading(doc, i18n.get("annex_a_title", "Annex A: Explained XAI Heatmaps"), level=1)
     xai_entries: List[Dict[str, str]] = []
+    qxai = load_json_dict(os.path.join(results_root, "extras", "quantitative_xai", "xai_validation_results.json"))
+    del_auc = float(qxai.get("deletion_auc", qxai.get("Deletion AUC Score", 0.5)) or 0.5)
     for idx, (fname, clean_p, heat_p) in enumerate(xai_pairs[:10]):
-        desc = describe_image_with_vlm(
-            heat_p,
-            i18n["vlm_xai_prompt"].format(fname=fname),
-            f"Eigen-CAM Heatmap #{idx + 1} ({fname}): discriminative activation regions.",
-        )
+        desc = explain_xai_sample(heat_p, fname, del_auc, i18n)
         _add_xai_pair_card(doc, idx, fname, clean_p, heat_p, desc)
         xai_entries.append({"title": f"XAI #{idx + 1}: {fname}", "explanation": desc})
 
@@ -95,11 +93,7 @@ def append_xai_and_extras_appendices(
             pngs = [p for p in pngs if p.name == "model_focus_summary.png"]
 
         for p_idx, png_path in enumerate(pngs[:3]):
-            vlm_desc = describe_image_with_vlm(
-                str(png_path),
-                i18n["vlm_extras_prompt"].format(module=subdir.name),
-                narrative,
-            )
+            vlm_desc = explain_extras_chart(str(png_path), subdir.name, json_data, narrative, i18n)
             add_image_block(
                 doc,
                 str(png_path),
