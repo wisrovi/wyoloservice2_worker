@@ -79,12 +79,22 @@ def collect_dataset_stats(dataset_path: str) -> Dict[str, Any]:
     if not classes and (root / "train").is_dir():
         classes = sorted(d.name for d in (root / "train").iterdir() if d.is_dir())
 
+    class_splits: Dict[str, Dict[str, int]] = {}
+    for split_name in ("train", "val", "valid", "test"):
+        sp = root / split_name
+        if not sp.is_dir():
+            continue
+        key = "val" if split_name == "valid" else split_name
+        per_cls = class_splits.setdefault(key, {})
+        for cname in classes[:2]:
+            cdir = sp / cname
+            if cdir.is_dir():
+                per_cls[cname] = per_cls.get(cname, 0) + _count_images_in_dir(cdir)
+
     val_count = splits.get("val", 0) + splits.get("valid", 0)
     return {
-        "classes": classes or ["target_class"],
-        "train_count": splits.get("train", 0),
-        "val_count": val_count,
-        "test_count": splits.get("test", 0),
+        "classes": classes or ["target_class"], "train_count": splits.get("train", 0),
+        "val_count": val_count, "test_count": splits.get("test", 0), "class_splits": class_splits,
     }
 
 
@@ -142,10 +152,8 @@ def collect_hardware_info(results_root: str) -> Dict[str, str]:
         if data.get("duration_seconds"):
             duration = f"{float(data['duration_seconds']):.1f} s"
     return {
-        "gpu_name": gpu_name,
-        "vram": vram,
-        "runtime": "Kubernetes Ephemeral Pod (Air-Gapped NetworkPolicy)",
-        "duration": duration,
+        "gpu_name": gpu_name, "vram": vram,
+        "runtime": "Kubernetes Ephemeral Pod (Air-Gapped NetworkPolicy)", "duration": duration,
     }
 
 
@@ -163,9 +171,7 @@ def collect_xai_pairs(results_root: str) -> List[Tuple[str, str, str]]:
     if not os.path.isdir(focus_dir):
         return []
 
-    files = sorted(
-        glob.glob(os.path.join(focus_dir, "*.jpg")) + glob.glob(os.path.join(focus_dir, "*.png"))
-    )
+    files = sorted(glob.glob(os.path.join(focus_dir, "*.jpg")) + glob.glob(os.path.join(focus_dir, "*.png")))
     pairs: List[Tuple[str, str, str]] = []
     for fpath in files:
         fname = os.path.basename(fpath)
