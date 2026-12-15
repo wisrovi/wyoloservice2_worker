@@ -9,6 +9,7 @@ from docx.oxml.ns import nsdecls, qn
 from docx.shared import Pt, RGBColor
 
 from utils.report_docx_helpers import NAVY_RGB, SLATE_RGB, _shade_cell, add_section_heading, add_styled_table
+from utils.report_polish import polish_word_layout
 from utils.study_telemetry_reader import load_json_dict
 
 OFFICIAL_WEB_URL = "https://neuralforge.wisrovi.dev/"
@@ -80,14 +81,14 @@ def inject_executive_layers(
         r.font.name, r.font.bold, r.font.color.rgb = "Calibri", True, NAVY_RGB
 
     rows = [
-        ["Fitness Global", f"{fitness * 100:.2f}% ({fitness:.4f})", "OPTIMAL" if fitness >= 0.70 else "IMPROVING"],
-        ["Precision / Recall", f"{prec:.4f} / {rec:.4f}", "BALANCED" if min(prec, rec) >= 0.50 else "CHECK RECALL"],
-        ["Compute Cost", f"{gflops:.2f} GFLOPs" if gflops > 0 else "Lightweight YOLO", "Edge/GPU Ready"],
-        ["Calibration (ECE)", f"{ece:.4f}", "CALIBRATED" if ece <= 0.05 else "TUNE THRESHOLD"],
-        ["XAI Fidelity (Del. AUC)", f"{del_auc:.4f}", "HIGH" if del_auc <= 0.35 else "MODERATE"],
-        ["Production Verdict", verdict, OFFICIAL_WEB_URL],
+        ["Fitness Global", f"{fitness * 100:.2f}% ({fitness:.4f})", "ÓPTIMO" if fitness >= 0.70 else "EN MEJORA"],
+        ["Precisión / Exhaustividad", f"{prec:.4f} / {rec:.4f}", "EQUILIBRADO" if min(prec, rec) >= 0.50 else "REVISAR RECALL"],
+        ["Coste Computacional", f"{gflops:.2f} GFLOPs" if gflops > 0 else "YOLO Ligero", "Listo Edge / GPU"],
+        ["Calibración (ECE)", f"{ece:.4f}", "CALIBRADO" if ece <= 0.05 else "AJUSTAR UMBRAL"],
+        ["Fidelidad XAI (Del. AUC)", f"{del_auc:.4f}", "ALTA" if del_auc <= 0.35 else "MODERADA"],
+        ["Veredicto de Producción", verdict, OFFICIAL_WEB_URL],
     ]
-    headers = i18n.get("scorecard_headers", ["KPI", "Observed Value", "Status / Reference"])
+    headers = i18n.get("scorecard_headers", ["Indicador Clave", "Valor Observado", "Estado / Referencia"])
     tbl = add_styled_table(doc, headers, rows)
     if tbl is not None:
         anchor_p._p.addprevious(tbl._tbl)
@@ -167,20 +168,4 @@ def apply_pagination_and_footer(doc: Document, study_name: str, run_id: str) -> 
         study_name (str): Study name identifier.
         run_id (str): MLflow run UUID.
     """
-    for tbl in doc.tables:
-        for row in tbl.rows:
-            tr_pr = row._tr.get_or_add_trPr()
-            if tr_pr.find(qn("w:cantSplit")) is None:
-                tr_pr.append(OxmlElement("w:cantSplit"))
-    for p in doc.paragraphs:
-        if p.style.name.startswith("Heading"):
-            p.paragraph_format.keep_with_next = True
-
-    if doc.sections:
-        footer = doc.sections[0].footer
-        fp = footer.paragraphs[0] if footer.paragraphs else footer.add_paragraph()
-        today = datetime.utcnow().strftime("%d/%m/%Y")
-        short_run = (run_id or "local")[:8]
-        fp.text = f"NeuralForge AI | Study: {study_name} | Run: {short_run} | {today} | {OFFICIAL_WEB_URL}"
-        for r in fp.runs:
-            r.font.name, r.font.size, r.font.color.rgb = "Calibri", Pt(8.0), RGBColor(0x64, 0x74, 0x8B)
+    polish_word_layout(doc, study_name, run_id)
