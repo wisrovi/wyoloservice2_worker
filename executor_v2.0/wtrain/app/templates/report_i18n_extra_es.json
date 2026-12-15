@@ -1,0 +1,33 @@
+{
+  "module_purposes": {
+    "adversarial": "Evaluates adversarial retention against FGSM/PGD perturbations.",
+    "bootstrap": "Estima intervalos de confianza al 95% mediante remuestreo estadístico.",
+    "complexity": "Perfila coste computacional (GFLOPs), parámetros y memoria en despliegue.",
+    "cross_domain": "Mide estabilidad de generalización ante cambios de iluminación y dominio.",
+    "data_quality": "Audita integridad de archivos, resolución (<64px) y duplicados cross-split.",
+    "failures": "Identifica falsos positivos/negativos críticos y patrones de fallo.",
+    "feature_space": "Analiza separabilidad de embeddings latentes (Silhouette Score).",
+    "model_focus": "Resume focalización de activaciones Eigen-CAM sobre objetos objetivo.",
+    "quantitative_xai": "Cuantifica fidelidad causal mediante Deletion AUC e Insertion AUC.",
+    "robustness": "Evalúa degradación frente a ruido gaussiano, blur y brillo.",
+    "uncertainty": "Mide calibración probabilística (ECE) y entropía predictiva."
+  },
+  "cm_tpl": "Qué mide: Distribución de aciertos entre {n_cls} clases ({cls_str}). Lectura real: Precision={prec:.4f}, Recall={rec:.4f}, Fitness={fit:.4f}. Dictamen: {status}.{obs}",
+  "curves_tpl": "Qué mide: Evolución de pérdidas (train={t_loss:.4f}, val={v_loss:.4f}) en {epochs} épocas. Lectura real: Fitness={fit:.4f} (brecha val-train={gap:+.4f}). Dictamen: {diag}{obs}",
+  "xai_tpl": "Qué mide: Mapa Eigen-CAM sobre '{fname}' (Deletion AUC={del_auc:.4f}). Lectura visual: {vlm_obs} Dictamen: {fidelity}.",
+  "extras_tpl": "Qué mide: {purpose} Lectura real: {nums}. Dictamen: {badge} — {action}{obs}",
+  "scorecard_title": "Resumen Ejecutivo de Indicadores Clave (KPI Scorecard)",
+  "scorecard_headers": ["Indicador Clave", "Valor Observado", "Estado / Referencia"],
+  "callout_eval_title": "Síntesis de Evaluación",
+  "callout_eval_body": "Métricas auditadas sobre el conjunto de validación/test en entorno aislado Air-Gapped.",
+  "latency_title": "Anexo C.2: Estimación de Latencia y Hardware de Despliegue",
+  "glossary_title": "Anexo C: Glosario Técnico de Auditoría IA",
+  "classes_title": "Anexo C.1: Desglose Completo por Todas las Clases",
+  "glossary_rows": [
+    ["mAP@50 / mAP@50-95", "Precisión media promedio con IoU >= 0.50 o rango 0.50–0.95."],
+    ["Eigen-CAM Deletion AUC", "Área bajo curva al ocultar regiones activadas; menor valor indica mayor fidelidad."],
+    ["ECE (Calibration Error)", "Diferencia entre confianza predicha y tasa real de acierto."],
+    ["FGSM Adversarial", "Perturbación por gradiente para medir resiliencia frente a ataques."],
+    ["Silhouette Score", "Separabilidad geométrica de clases en el espacio latente [-1, 1]."]
+  ]
+}
