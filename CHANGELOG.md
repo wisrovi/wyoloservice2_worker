@@ -3,6 +3,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.50] - 2026-12-15
+### Added
+- **Pre-Train Data Quality Audit (`audit_data_quality`):** Non-destructive pre-train check generating `extras/data_quality/quality_report.json` and `quality_summary.png` for corrupt, sub-64px, and duplicate images.
+- **NeuralForge AI Branded Extras Charts (`extras_charts.py`):** Automated PNG bar-chart generation across all `extras/` subdirectories (`adversarial`, `bootstrap`, `complexity`, `cross_domain`, `failures`, `feature_space`, `quantitative_xai`, `robustness`, `uncertainty`, `data_quality`) using the official NeuralForge AI palette.
+- **Offline Local VLM & Automated Technical Reports (`extras/report/`):** Generates `<study_name>_report.docx`, rendered PDF via headless LibreOffice, interactive `report.html`, and suggested `config_train.yaml` with VLM (`ollama-svc` `moondream`) interpretations, explained XAI heatmaps, formatted metric tables (no raw JSON), and complete extras visual appendices, syncing `config/train_config.yaml` and `extras/` to the study MLflow run.
+- **Zero-Internet Weight Pre-Cache (`Dockerfile`):** Pre-cached YOLO base weights (`yolo26n*.pt`, `yolov8n*.pt`) and installed `libreoffice-writer` for air-gapped execution.
+
+### Fixed
+- **Clean Runtime Warning Guards (`wyolo_patches.py`):** Prevented `ModelFocusDescriber` `IsADirectoryError` and noisy `OutlierFailureAnalyzer` exceptions on classification datasets.
+- **WPipe QA Modularization (`env_resolver.py`, `config_manager.py`):** Split `config_manager.py` under 200 lines; full `wpipe-mcp` `validate_wpipe_project` compliance (0 errors).
+
 ## [2.2.49] - 2026-12-02
 ### Fixed
 - **Executor Watchdog Timer (`main.py`):** Changed `TaskTimer("wtrain_TaskTimer", timeout_seconds=900)` to `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` so multi-hour YOLO training runs complete without premature 15-minute timeout termination.
