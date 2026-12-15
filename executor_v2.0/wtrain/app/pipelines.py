@@ -3,8 +3,10 @@
 from wpipe import Condition, Pipeline
 
 from states.check import check_dataset, check_gpu_available, check_minio_buckets
+from states.check.data_quality_step import audit_data_quality
 from states.error_process import error_capture
 from states.load_yaml.load_yaml import load_yaml
+from states.publish_results.extras_report_step import finalize_extras_and_report
 from states.publish_results.publish_results import publish_request_redis, publish_results_redis
 from states.train.not_train import not_train
 from states.train.public_results import publish_results_mlflow
@@ -49,7 +51,9 @@ def build_wtrain_pipeline(
             Condition(
                 expression="gpu_status == 1 and dataset_status == 1",
                 branch_true=[
+                    audit_data_quality,
                     train_model,
+                    finalize_extras_and_report,
                     publish_results_mlflow,
                 ],
                 branch_false=[
