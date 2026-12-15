@@ -10,6 +10,7 @@ import yaml
 from dto.training_context import UserInput
 from ..check.check_dataset import DATASET_FOLDER
 from utils.config_manager import get_complete_config, get_user_config
+from utils.wyolo_patches import apply_wyolo_warning_guards
 
 
 def resolve_trial_number(config_dict: Dict[str, Any]) -> int:
@@ -96,6 +97,7 @@ def train_model(data_input: UserInput) -> Dict[str, Any]:
             if not fitness or (fitness == "metrics/accuracy_top1" and str(style).lower() != "classify"):
                 fitness = fitness_map.get(str(style).lower(), "metrics/mAP50-95(B)")
 
+            apply_wyolo_warning_guards()
             results = train(trainer, request_config, fitness)
 
     return {"results_trained_model": results}
