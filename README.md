@@ -367,6 +367,12 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.50 - 2026-12-15
+*   **Pre-Train Data Quality Audit (`audit_data_quality`):** Added non-destructive dataset audit generating `extras/data_quality/quality_report.json` and `quality_summary.png`.
+*   **NeuralForge AI Branded Extras Charts (`extras_charts.py`):** Automated PNG bar charts for all `extras/` analysis subdirectories.
+*   **Offline Local VLM & Technical Reports (`extras/report/`):** Generates `<study_name>_report.docx`, rendered PDF via LibreOffice, `report.html`, and suggested `config_train.yaml` with VLM (`ollama-svc`) interpretations, explained XAI heatmaps, structured metric tables, and extras appendices, synced to the study MLflow run along with `config/train_config.yaml`.
+*   **Air-Gapped Image Pre-Cache & Warning Guards:** Pre-cached base YOLO `.pt` weights in `Dockerfile`, added `libreoffice-writer`, and added `wyolo_patches.py` to prevent `ModelFocusDescriber` and `OutlierFailureAnalyzer` warnings on classification datasets.
+
 ### Version 2.2.49 - 2026-12-02
 *   **Configurable Executor TaskTimer Ceiling (`main.py`):** Replaced the hardcoded `900s` (15-minute) `TaskTimer` ceiling with `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` (`15.6h` default) so multi-hour training runs are never prematurely aborted by the internal timer.
 *   **Explicit MLflow & MinIO S3 Environment Precedence (`config_manager.py`):** Honored explicit `MLFLOW_TRACKING_URI`, `MLFLOW_S3_ENDPOINT_URL`, `MINIO_PORT`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` environment variables instead of overwriting them with `CIFS_USER`/`CIFS_PASS` or hardcoded ports.
@@ -423,6 +429,9 @@ If you use this project in academic research, you are required to cite this repo
 *   **Version Update:** Bumped executor version to v2.2.36.
 
 ### Version 2.2.35 - 2026-10-26
+### Version 2.3.4 - 2026-12-15
+*   **Official Template Editorial Engine (`report_template_filler.py`, `report_appendices.py`, `report_generator.py`):** Populates all 88 paragraphs and 16 structured tables of `report_template.docx` (preserving the template file untouched on disk while injecting `paginas_intermedias_word.jpeg` in memory for intermediate-page backgrounds), enables automatic TOC updates (`w:updateFields`), formats Annex A as 2-column side-by-side (`Original | Eigen-CAM Heatmap`) comparison cards, formats Annex B with all `extras/` charts and tables, generates suggested `config_train.yaml` (Chapter 9.1), and renders `.pdf` via headless LibreOffice + offline Ollama VLM (`ollama-svc:11434`).
+
 *   **Post-train resilience & safe steps:** Wrapped `ImageECamYOLO` and `LlmAnalyzer` in `safe_step(...)` in `post_train_pipeline.py`.
 *   **Fail-safe MLflow artifact logging:** Wrapped `pipeline_post_train.run(...)` inside `try...except` in `trainer_wrapper.py` (`on_train_end` callback) ensuring weights (`best.pt`, `last.pt`) and metrics (`results.csv`) are always logged to MLflow/MinIO.
 *   **Dependency upgrade:** Updated `wyolo` dependency to `wpipe-plugins>=0.1.3` (fixing `grad-cam 1.5.7+` signature mismatch with `targets=None` and hook memory leaks).
