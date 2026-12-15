@@ -9,6 +9,7 @@ import yaml
 from utils.hyperparam_advisor import export_suggested_config_yaml
 from utils.report_appendices import append_xai_and_extras_appendices
 from utils.report_docx_helpers import _shade_cell
+from utils.report_enterprise_blocks import append_enterprise_audit_chapters
 from utils.report_html_helper import build_html_report
 from utils.report_sections_extra import append_latency_and_glossary, apply_pagination_and_footer
 from utils.report_template_filler import fill_official_template
@@ -41,7 +42,7 @@ def _apply_intermediate_page_bg(doc: Any, bg_image_path: str) -> None:
 def _load_i18n(templates_dir: str) -> Dict[str, Any]:
     """Load localized report prompts from templates/report_i18n_es.json and extra strings."""
     merged: Dict[str, Any] = {}
-    for fname in ("report_i18n_es.json", "report_i18n_extra_es.json"):
+    for fname in ("report_i18n_es.json", "report_i18n_extra_es.json", "report_i18n_word30_es.json"):
         path = os.path.join(templates_dir, fname)
         if os.path.isfile(path):
             with open(path, "r", encoding="utf-8") as fh:
@@ -148,6 +149,7 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
     comp = load_json_dict(os.path.join(results_root, "extras", "complexity", "hardware_profile.json"))
     gflops = float(comp.get("gflops", 0.0) or 0.0)
     append_latency_and_glossary(doc, gflops, ds_stats.get("classes", []), i18n)
+    append_enterprise_audit_chapters(doc, results_root, report_dir, study_name, meta["run_id"], fitness, ds_stats, csv_metrics, i18n)
     _apply_intermediate_page_bg(doc, os.path.join(templates_dir, "paginas_intermedias_word.jpeg"))
     apply_pagination_and_footer(doc, study_name, meta["run_id"])
 
