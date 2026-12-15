@@ -11,7 +11,7 @@ from docx.shared import Pt, RGBColor
 from utils.report_docx_helpers import NAVY_RGB, SLATE_RGB, _shade_cell, add_section_heading, add_styled_table
 from utils.study_telemetry_reader import load_json_dict
 
-OFFICIAL_WEB_URL = "https://wisrovi.github.io/NeuralForgeAI/"
+OFFICIAL_WEB_URL = "https://neuralforge.wisrovi.dev/"
 
 
 def add_callout_box(doc: Document, anchor_idx: int, title: str, body: str) -> None:
