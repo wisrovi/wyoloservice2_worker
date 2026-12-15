@@ -6,15 +6,10 @@ from typing import Any, Dict, List, Tuple
 from docx import Document
 from docx.shared import Pt, RGBColor
 
-from utils.ollama_vlm_client import describe_image_with_vlm, summarize_study_with_llm
-from utils.report_docx_helpers import (
-    add_section_heading,
-    add_styled_table,
-    sanitize_and_enable_toc,
-    set_cell_image,
-    set_cell_text,
-    set_paragraph_text,
-)
+from utils.chart_explainer import explain_confusion_matrix, explain_training_curves, explain_xai_sample
+from utils.ollama_vlm_client import summarize_study_with_llm
+from utils.report_docx_helpers import add_section_heading, add_styled_table, sanitize_and_enable_toc, set_cell_image, set_cell_text, set_paragraph_text
+from utils.report_sections_extra import OFFICIAL_WEB_URL, inject_executive_layers, insert_shaded_code_before
 from utils.study_telemetry_reader import find_first_file, load_json_dict
 
 
@@ -38,7 +33,7 @@ def _fill_tables(
 
     t0 = doc.tables[0]
     for row_i, val in [(1, study), (2, f"{model} / {meta['run_id'][:10] or 'local'}"), (3, task),
-                       (5, today_str), (6, today_str), (7, str(meta["dataset_path"])), (8, "Air-Gapped Offline")]:
+                       (5, today_str), (6, today_str), (7, str(meta["dataset_path"])), (8, f"Air-Gapped | {OFFICIAL_WEB_URL}")]:
         set_cell_text(t0, row_i, 1, val)
 
     set_cell_image(doc.tables[1], 0, 0, find_first_file(results_root, ("train_batch0.jpg", "labels.jpg")), 4.8)
@@ -51,13 +46,17 @@ def _fill_tables(
     set_cell_text(t5, 0, 2, i18n["t5_img_prefix"].format(cls=c1_name))
     set_cell_text(t5, 0, 3, i18n["t5_img_prefix"].format(cls=c2_name))
     tot = max(1, ds_stats["train_count"] + ds_stats["val_count"] + ds_stats["test_count"])
-    for r_i, cnt in [(1, ds_stats["train_count"]), (2, ds_stats["val_count"]), (3, ds_stats["test_count"]), (4, len(xai_pairs))]:
+    cs = ds_stats.get("class_splits", {})
+    c1_tot, c2_tot = 0, 0
+    for r_i, sp_k, cnt in [(1, "train", ds_stats["train_count"]), (2, "val", ds_stats["val_count"]), (3, "test", ds_stats["test_count"]), (4, "inf", len(xai_pairs))]:
+        v1, v2 = cs.get(sp_k, {}).get(c1_name), cs.get(sp_k, {}).get(c2_name)
+        c1_tot, c2_tot = c1_tot + (v1 or 0), c2_tot + (v2 or 0)
         set_cell_text(t5, r_i, 1, f"{cnt * 100 / tot:.1f}%" if r_i < 4 else "-")
-        set_cell_text(t5, r_i, 2, "-")
-        set_cell_text(t5, r_i, 3, "-")
+        set_cell_text(t5, r_i, 2, str(v1) if v1 is not None else "-")
+        set_cell_text(t5, r_i, 3, str(v2) if v2 is not None else "-")
         set_cell_text(t5, r_i, 4, str(cnt))
-    set_cell_text(t5, 5, 2, "-")
-    set_cell_text(t5, 5, 3, "-")
+    set_cell_text(t5, 5, 2, str(c1_tot) if c1_tot else "-")
+    set_cell_text(t5, 5, 3, str(c2_tot) if c2_tot else "-")
     set_cell_text(t5, 5, 4, str(tot))
 
     t8 = doc.tables[8]
@@ -68,16 +67,15 @@ def _fill_tables(
     for c_i, val in enumerate([meta["batch"], len(classes), meta["epochs"], meta["imgsz"], meta["optimizer"], meta["lr0"], "0.25"]):
         set_cell_text(t9, 1, c_i, str(val))
 
-    cm_img = find_first_file(results_root, ("confusion_matrix_normalized.png", "confusion_matrix.png"))
-    set_cell_image(doc.tables[10], 0, 0, cm_img, 4.8)
-    set_paragraph_text(doc, 60, describe_image_with_vlm(
-        cm_img, i18n["vlm_confusion_prompt"].format(task=task), f"Confusion matrix ({len(classes)} classes).",
-    ))
-
     prec = csv_metrics.get("metrics/precision(B)", csv_metrics.get("metrics/accuracy_top1", fitness))
     rec = csv_metrics.get("metrics/recall(B)", fitness)
     m50 = csv_metrics.get("metrics/mAP50(B)", fitness)
     m95 = csv_metrics.get("metrics/mAP50-95(B)", fitness)
+
+    cm_img = find_first_file(results_root, ("confusion_matrix_normalized.png", "confusion_matrix.png"))
+    set_cell_image(doc.tables[10], 0, 0, cm_img, 4.8)
+    set_paragraph_text(doc, 60, explain_confusion_matrix(cm_img, task, classes, fitness, prec, rec, i18n))
+
     t11 = doc.tables[11]
     for idx_c, cname in enumerate(classes[:2]):
         for c_i, val in enumerate([cname, str(ds_stats["test_count"] or "-"), f"{prec:.4f}", f"{rec:.4f}", f"{fitness:.4f}", f"{m50:.4f}"]):
@@ -87,19 +85,17 @@ def _fill_tables(
 
     res_img = find_first_file(results_root, ("results.png",))
     set_cell_image(doc.tables[13], 0, 0, res_img, 5.2)
-    set_paragraph_text(doc, 69, describe_image_with_vlm(
-        res_img, i18n["vlm_curves_prompt"], f"Training curves ({meta['epochs']} epochs, fitness={fitness:.4f}).",
-    ))
+    set_paragraph_text(doc, 69, explain_training_curves(res_img, int(meta["epochs"]), fitness, csv_metrics, i18n))
 
     t15 = doc.tables[15]
     xai_entries: List[Dict[str, str]] = []
+    qxai = load_json_dict(os.path.join(results_root, "extras", "quantitative_xai", "xai_validation_results.json"))
+    del_auc = float(qxai.get("deletion_auc", qxai.get("Deletion AUC Score", 0.5)) or 0.5)
     for idx, (fname, clean_p, heat_p) in enumerate(xai_pairs[:2]):
         set_cell_text(t15, idx + 1, 0, classes[0])
         set_cell_image(t15, idx + 1, 1, clean_p, 1.7)
         set_cell_image(t15, idx + 1, 2, heat_p, 1.7)
-        xai_exp = describe_image_with_vlm(
-            heat_p, i18n["vlm_xai_prompt"].format(fname=fname), f"Eigen-CAM heatmap for {fname}.",
-        )
+        xai_exp = explain_xai_sample(heat_p, fname, del_auc, i18n)
         set_cell_text(t15, idx + 1, 3, xai_exp)
         xai_entries.append({"title": fname, "explanation": xai_exp})
     return xai_entries
@@ -190,10 +186,10 @@ def fill_official_template(
             r.font.name, r.font.bold = "Calibri", True
         if hp_table is not None:
             bib_p._p.addprevious(hp_table._tbl)
-        yaml_run = bib_p.insert_paragraph_before().add_run(suggested_yaml_text[:2500])
+        insert_shaded_code_before(doc, bib_p, suggested_yaml_text[:2500])
     else:
         add_section_heading(doc, i18n["future_hp_heading"], level=2)
-        yaml_run = doc.add_paragraph().add_run(suggested_yaml_text[:2500])
-    yaml_run.font.name, yaml_run.font.size = "Consolas", Pt(8.5)
-    yaml_run.font.color.rgb = RGBColor(0x33, 0x41, 0x55)
+        yr = doc.add_paragraph().add_run(suggested_yaml_text[:2500])
+        yr.font.name, yr.font.size, yr.font.color.rgb = "Consolas", Pt(8.5), RGBColor(0x33, 0x41, 0x55)
+    inject_executive_layers(doc, results_root, fitness, csv_metrics, verdict, i18n)
     return doc, conclusion, xai_entries
