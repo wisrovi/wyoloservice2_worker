@@ -47,9 +47,10 @@ COPY examples .
 WORKDIR /usr/local/bin/
 COPY docker/mount-cifs.sh .
 RUN chmod +x /usr/local/bin/mount-cifs.sh
-RUN apt-get update && apt-get install -y cifs-utils
+RUN apt-get update && apt-get install -y --no-install-recommends cifs-utils libreoffice-writer fonts-dejavu-core && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/
+RUN python3 -c "from ultralytics import YOLO; [YOLO(w) for w in ['yolo26n.pt', 'yolo26n-cls.pt', 'yolo26n-seg.pt', 'yolov8n.pt', 'yolov8n-cls.pt', 'yolov8n-seg.pt']]"
 COPY ./app .
 
 
