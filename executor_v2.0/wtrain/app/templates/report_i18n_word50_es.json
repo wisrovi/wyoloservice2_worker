@@ -1,15 +1,21 @@
 {
   "deep_audit_title": "Anexo D: Auditoría Forense Integral y Certificación de Despliegue",
-  "deep_metrics_caption": "Figura: Resumen comparativo de métricas finales de rendimiento (Precision, Recall, mAP/Accuracy) a 300 DPI.",
-  "deep_lr_caption": "Figura: Evolución de la tasa de aprendizaje (Learning Rate Schedule pg0) por época.",
-  "forensic_matrix_title": "Anexo D.1: Consolidado Forense de los Módulos I+D",
-  "optuna_title": "Anexo D.2: Espacio de Búsqueda Optuna y Configuración de Hiperparámetros",
-  "export_matrix_title": "Anexo D.3: Matriz de Compatibilidad de Exportación y Aceleración",
-  "security_cert_title": "Anexo D.4: Certificado de Aislamiento Air-Gapped y Cumplimiento",
-  "repro_title": "Anexo D.5: Reproducibilidad y Re-entrenamiento Guiado",
   "readiness_score_label": "Índice Global de Madurez para Producción (Readiness Score)",
-  "callout_conc_title": "Dictamen Ejecutivo de Conclusiones",
-  "callout_conc_body": "Evaluación integral completada combinando métricas de validación, fidelidad Eigen-CAM y auditoría de robustez.",
-  "callout_future_title": "Hoja de Ruta de Próxima Iteración",
-  "callout_future_body": "Utilice el archivo config_train.yaml adjunto en extras/report/ para lanzar la siguiente iteración optimizada."
+  "deep_metrics_caption": "Figura: Métricas finales de rendimiento adaptadas a la tarea a 300 DPI.",
+  "deep_lr_caption": "Figura: Evolución de la tasa de aprendizaje (lr/pg0) por época.",
+  "deep_gap_caption": "Figura: Diagnóstico de convergencia y brecha entre pérdida de entrenamiento y validación.",
+  "forensic_matrix_title": "Anexo D.1: Consolidado Forense de los Módulos I+D",
+  "go_nogo_title": "Anexo D.2: Checklist de Despliegue a Producción (Go / No-Go)",
+  "optuna_title": "Anexo D.3: Espacio de Búsqueda Optuna e Hiperparámetros",
+  "export_matrix_title": "Anexo D.4: Matriz de Compatibilidad de Exportación",
+  "export_matrix_rows": [
+    ["PyTorch (.pt)", "FP32", "Validación base y auditoría XAI"],
+    ["ONNX Runtime", "FP32 / FP16", "Servicio multiplataforma CPU / GPU"],
+    ["NVIDIA TensorRT (.engine)", "FP16 / INT8", "Líneas de producción Edge de baja latencia"]
+  ],
+  "security_cert_title": "Anexo D.5: Certificado de Aislamiento Air-Gapped",
+  "security_cert_headers": ["Control de Seguridad", "Resultado de Verificación"],
+  "security_ollama_val": "ollama-svc:11434 (inferencia local moondream en clúster)",
+  "callout_conc_title": "Conclusiones Ejecutivas y Próximos Pasos",
+  "callout_conc_body": "Evaluación integral completada bajo aislamiento Air-Gapped. Todos los pesos, mapas de calor Eigen-CAM, auditorías I+D y la propuesta config_train.yaml quedan versionados en MLflow y MinIO S3 para trazabilidad auditable."
 }
