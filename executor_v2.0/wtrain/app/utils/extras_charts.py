@@ -11,9 +11,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 NF_NAVY = "#0F172A"
-NF_CYAN = "#00F2FE"
+NF_EMERALD = "#10B981"
 NF_BLUE = "#3B82F6"
-NF_INDIGO = "#6366F1"
+NF_AMBER = "#F59E0B"
 NF_SLATE = "#334155"
 NF_MUTED = "#64748B"
 NF_ICE = "#F8FAFC"
@@ -60,10 +60,10 @@ def render_metrics_bar_chart(
 
     labels = [m[0][-34:] for m in metrics][::-1]
     values = [m[1] for m in metrics][::-1]
-    palette = [NF_BLUE, NF_INDIGO, NF_CYAN, NF_SLATE]
+    palette = [NF_BLUE, NF_EMERALD, NF_AMBER, NF_SLATE]
     colors = [palette[idx % len(palette)] for idx in range(len(values))]
 
-    fig, ax = plt.subplots(figsize=(9, max(3.6, 0.48 * len(labels) + 1.4)), dpi=150)
+    fig, ax = plt.subplots(figsize=(9, max(3.6, 0.48 * len(labels) + 1.4)), dpi=300)
     fig.patch.set_facecolor(NF_ICE)
     ax.set_facecolor("#FFFFFF")
 
