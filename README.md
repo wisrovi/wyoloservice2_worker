@@ -74,6 +74,7 @@ flowchart TD
 This component heavily relies on the following key technologies to orchestrate the pipeline and provide Explainable AI (XAI):
 
 *   **WPipe:** Corporate library used to define and execute the sequential training and validation pipeline dynamically.
+*   **WYolo:** Official corporate library (`wyolo>=2.2.16`) providing core training wrappers, dataset configurations, and post-training R&D analytical pipeline states.
 *   **PyTorch & CUDA Runtime:** Core deep learning framework with driver-level memory fraction management (`set_per_process_memory_fraction`) ensuring non-disruptive execution alongside developer desktops.
 *   **Ultralytics YOLO:** Core engine for object detection, classification, and segmentation.
 *   **Grad-CAM / Eigen-CAM:** Used in the `ImageECamYOLO` step for Explainable AI (XAI) heatmaps. The implementation is heavily inspired by and based on [xaviercanche/Grad-CAM](https://github.com/xaviercanche/Grad-CAM), allowing visual debugging of the convolutional layers' focus.
@@ -181,9 +182,28 @@ docker push wisrovi/train_service:worker_executor_v1.0.0
 
 ## 📜 Changelog & Version History
 
-### Version 2.2.39 (Current Release) - 2026-11-03
-*   **FiftyOne Dataset Path & YAML Resolution:** In `OutlierFailureAnalyzer`, dynamically resolved dataset directory and dataset YAML path (`yaml_path`), detecting whether `images_test_path` is a direct YAML file (`data.yaml` / `dataset.yaml`) or a directory containing them. Resolves `FileNotFoundError: dataset.yaml` when loading YOLOv5/YOLOv8 datasets into FiftyOne.
-*   **Version Update:** Bumped executor version to v2.2.39.
+### Version 2.2.47 (Current Release) - 2026-11-16
+*   **Permission-Unlocking Result Directory Purge:** Implemented recursive permission unlocking (`os.chmod(path, 0o777)`) and robust cleanup `_force_remove_item` in `main.py` entrypoint. Guarantees that write-protected or root-owned files from prior executions on mounted volumes (`/wyolo/worker/train_service_results`) are purged completely before pipeline initialization.
+*   **Upgraded `wyolo` Dependency:** Upgraded to `wyolo>=2.3.3` with defensive `CleanFolderExtra` directory purge, ensuring zero leftover artifacts in `extras/model_focus/`.
+*   **Version Update:** Bumped executor version to v2.2.47.
+
+### Version 2.2.43 - 2026-11-09
+*   **XAI Metadata Manifest Generation (`xai_manifest.json`):** In `ModelFocusDescriber`, automatically inspects all generated Eigen-CAM heatmaps in `extras/model_focus/`, correlates them with clean test images in `extras/post_train_results/`, extracts class mappings from the dataset configuration, and generates a structured `xai_manifest.json`. This provides frontends and analytical consumers with a standardized, dataset-agnostic contract for visual explainability.
+*   **Version Update:** Bumped executor version to v2.2.43.
+
+### Version 2.2.42 - 2026-11-09
+*   **YOLO Architecture Fallback for Unreleased Weights:** In `trainer_wrapper.py`, added graceful fallback to `.yaml` model architecture definition when downloading non-existent remote `.pt` weight files (such as `yolo26*.pt`) fails.
+*   **Version Update:** Bumped executor version to v2.2.42.
+
+### Version 2.2.41 - 2026-11-09
+*   **CUDA Initialization Active Retry:** In `check_gpu.py`, implemented active retry loop (3 attempts with 2s delay) during container start to allow the NVIDIA driver and CUDA runtime to fully initialize if previous pod GPU teardown was in progress.
+*   **Version Update:** Bumped executor version to v2.2.41.
+
+### Version 2.2.40 - 2026-11-06
+*   **WPipe Architecture Compliance:** Upgraded `executor_v2.0/wtrain` to standard WPipe microservice architecture with declarative `pipelines.py`, typed `dto/` packages, and modularized SRP utilities in `utils/`.
+*   **Zero Reflection and Type Safety:** Removed dynamic `getattr`/`hasattr` usage and enforced Google-style docstrings, strict 100% English, and 200-line file modularity limit.
+*   **Docker Test Suite & Coverage:** Ensured 100% dockerized test pass rate with 97% code coverage and isolated legacy vendoring.
+*   **Version Update:** Bumped executor version to v2.2.40.
 
 ### Version 2.2.38 - 2026-11-03
 *   **Smart Fitness Fallback Resolution:** In `train.py`, replaced the hard `ValueError` on missing `sweeper.fitness` with automatic task/style/model inferrer, ensuring standalone minimal YAML runs seamlessly map to the appropriate metric (`detect` → `mAP50-95(B)`, `segment` → `mAP50-95(M)`, `classify` → `accuracy_top1`).
@@ -347,6 +367,51 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.50 - 2026-12-15
+*   **Pre-Train Data Quality Audit (`audit_data_quality`):** Added non-destructive dataset audit generating `extras/data_quality/quality_report.json` and `quality_summary.png`.
+*   **NeuralForge AI Branded Extras Charts (`extras_charts.py`):** Automated PNG bar charts for all `extras/` analysis subdirectories.
+*   **Offline Local VLM & Technical Reports (`extras/report/`):** Generates `<study_name>_report.docx`, rendered PDF via LibreOffice, `report.html`, and suggested `config_train.yaml` with VLM (`ollama-svc`) interpretations, explained XAI heatmaps, structured metric tables, and extras appendices, synced to the study MLflow run along with `config/train_config.yaml`.
+*   **Air-Gapped Image Pre-Cache & Warning Guards:** Pre-cached base YOLO `.pt` weights in `Dockerfile`, added `libreoffice-writer`, and added `wyolo_patches.py` to prevent `ModelFocusDescriber` and `OutlierFailureAnalyzer` warnings on classification datasets.
+
+### Version 2.2.49 - 2026-12-02
+*   **Configurable Executor TaskTimer Ceiling (`main.py`):** Replaced the hardcoded `900s` (15-minute) `TaskTimer` ceiling with `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` (`15.6h` default) so multi-hour training runs are never prematurely aborted by the internal timer.
+*   **Explicit MLflow & MinIO S3 Environment Precedence (`config_manager.py`):** Honored explicit `MLFLOW_TRACKING_URI`, `MLFLOW_S3_ENDPOINT_URL`, `MINIO_PORT`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` environment variables instead of overwriting them with `CIFS_USER`/`CIFS_PASS` or hardcoded ports.
+*   **Dynamic Call-Time Redis Resolution & Collision-Free Keys (`publish_results.py`, `error_capture.py`):** Resolved `REDIS_HOST` and `REDIS_PORT` at call time rather than import time, and included `%H-%M-%S` timestamps plus `task_id[:8]` suffixes in `wyolo:results:*`, `wyolo:errors:*`, and `wyolo:request:*` Redis keys.
+*   **Trial Index Resolution (`train.py`):** Parsed integer-convertible `TRIAL_ID` environment variable or `config.get("trial_number", 1)` instead of hardcoding `trial_number=1`.
+*   **Version Update:** Bumped worker/executor version to v2.2.49.
+
+### Version 2.2.48 - 2026-12-01
+*   **Task Identifier Preservation:** Updated `get_complete_config` in `config_manager.py` to preserve user/invoker `task_id` (`user_dict["task_id"]` or `TASK_ID` environment variable) instead of overwriting it with `"test_training_001"`.
+*   **Redis Port Alignment:** Updated default `REDIS_PORT` in `config.yaml` from `23438` (Redis Commander UI) to `23437` (Redis server).
+*   **CIFS Mount Hardening & Password Masking:** Masked Samba `CIFS_PASS` in container logs, added SMB `vers=3.0` / `vers=2.1` fallback with soft timeouts, aligned `.dvc/config` `[remote "minio"]` endpoint URL (`http://${CONTROL_HOST}:23439`), and verified real `/proc/mounts` mount status prior to write probes.
+*   **Redis Error Diagnostics Publishing:** Upgraded `error_capture` (`v1.1`) to publish uncaught pipeline step tracebacks to `wyolo:errors:*` via `wredis.hash.RedisHashManager`.
+*   **Version Update:** Bumped worker/executor version to v2.2.48.
+
+### Version 2.2.46 - 2026-11-16
+*   **Residual Artifact Prevention in extras:** Removed the directory preservation exception `if item == "extras"` in `main.py`, guaranteeing complete purging of `/wyolo/worker/train_service_results` and `extras/` prior to every new training session. Prevents heatmaps and predictions from prior runs from persisting into subsequent experiments.
+*   **Version Update:** Bumped worker/executor version to v2.2.46.
+
+### Version 2.2.45 - 2026-11-16
+*   **Flexible Floating Dependency for wyolo:** Updated `wyolo` dependency from fixed pinning (`==2.2.16`) to floating requirement (`wyolo>=2.2.18`) in `Dockerfile` and `requirements.txt`.
+*   **Always Latest Library Consumption:** Configured the executor container to pull the newest version of `wyolo` available on PyPI automatically without pinning boundaries.
+*   **Version Update:** Bumped worker/executor version to v2.2.45.
+
+### Version 2.2.44 - 2026-11-13
+*   **Official wyolo Library Migration:** Completely decoupled worker executor from vendored local code by removing internal `lib/` and `_trainer/` directories.
+*   **Dependency Standardization:** Worker executor now officially depends on and installs `wyolo==2.2.16` from PyPI.
+*   **Architecture Governance:** Added persistent agent governance rule (`.agents/rules/use_wyolo_library.md`) strictly enforcing usage of the official corporate `wyolo` library without local code duplication.
+*   **Version Update:** Bumped worker/executor version to v2.2.44.
+
+### Version 2.2.43 - 2026-11-09
+*   **XAI Metadata Manifest Generation (`xai_manifest.json`):** In `ModelFocusDescriber`, automatically inspects all generated Eigen-CAM heatmaps in `extras/model_focus/`, correlates them with clean test images in `extras/post_train_results/`, extracts class mappings from the dataset configuration, and generates a structured `xai_manifest.json`.
+*   **Version Update:** Bumped worker/executor version to v2.2.43.
+
+### Version 2.2.40 - 2026-11-06
+*   **WPipe Architecture Compliance:** Upgraded `executor_v2.0/wtrain` to standard WPipe microservice architecture with declarative `pipelines.py`, typed `dto/` packages, and modularized SRP utilities in `utils/`.
+*   **Zero Reflection and Type Safety:** Removed dynamic `getattr`/`hasattr` usage and enforced Google-style docstrings, strict 100% English, and 200-line file modularity limit.
+*   **Docker Test Suite & Coverage:** Ensured 100% dockerized test pass rate with 97% code coverage and isolated legacy vendoring.
+*   **Version Update:** Bumped executor version to v2.2.40.
+
 ### Version 2.2.38 - 2026-11-03
 *   **Smart Fitness Fallback Resolution:** Implemented auto-resolution of Optuna objective fitness metrics based on task/style/model name pattern.
 *   **Defensive Batch Resolution:** Preserved explicit user positive integer batch parameters while defaulting omitted or negative batch to AutoBatch fraction based on `MAX_GPU`.
@@ -364,6 +429,9 @@ If you use this project in academic research, you are required to cite this repo
 *   **Version Update:** Bumped executor version to v2.2.36.
 
 ### Version 2.2.35 - 2026-10-26
+### Version 2.3.4 - 2026-12-15
+*   **Official Template Editorial Engine (`report_template_filler.py`, `report_appendices.py`, `report_generator.py`):** Populates all 88 paragraphs and 16 structured tables of `report_template.docx` (preserving the template file untouched on disk while injecting `paginas_intermedias_word.jpeg` in memory for intermediate-page backgrounds), enables automatic TOC updates (`w:updateFields`), formats Annex A as 2-column side-by-side (`Original | Eigen-CAM Heatmap`) comparison cards, formats Annex B with all `extras/` charts and tables, generates suggested `config_train.yaml` (Chapter 9.1), and renders `.pdf` via headless LibreOffice + offline Ollama VLM (`ollama-svc:11434`).
+
 *   **Post-train resilience & safe steps:** Wrapped `ImageECamYOLO` and `LlmAnalyzer` in `safe_step(...)` in `post_train_pipeline.py`.
 *   **Fail-safe MLflow artifact logging:** Wrapped `pipeline_post_train.run(...)` inside `try...except` in `trainer_wrapper.py` (`on_train_end` callback) ensuring weights (`best.pt`, `last.pt`) and metrics (`results.csv`) are always logged to MLflow/MinIO.
 *   **Dependency upgrade:** Updated `wyolo` dependency to `wpipe-plugins>=0.1.3` (fixing `grad-cam 1.5.7+` signature mismatch with `targets=None` and hook memory leaks).
@@ -379,12 +447,12 @@ If you use this project in academic research, you are required to cite this repo
 
 ---
 
-## 👤 Autor & Afiliación Oficial
+## 👤 Author & Official Affiliation
 
 * **William Steve Rodriguez Villamizar (Wisrovi)**
-* **Cargo:** Principal AI Engineer & Applied AI Solutions Architect | Scientific Researcher
+* **Role:** Principal AI Engineer & Applied AI Solutions Architect | Scientific Researcher
 * 📧 **Email:** [wisrovi.rodriguez@gmail.com](mailto:wisrovi.rodriguez@gmail.com)
-* 🌐 **Portal Oficial:** [wisrovi.dev](https://wisrovi.dev)
+* 🌐 **Official Portal:** [wisrovi.dev](https://wisrovi.dev)
 * 💼 **LinkedIn:** [wisrovi-rodriguez](https://www.linkedin.com/in/wisrovi-rodriguez/)
 * 🆔 **ORCID:** [0009-0005-0710-1861](https://orcid.org/0009-0005-0710-1861)
 * 📦 **PyPI:** [pypi.org/user/wisrovi/](https://pypi.org/user/wisrovi/)

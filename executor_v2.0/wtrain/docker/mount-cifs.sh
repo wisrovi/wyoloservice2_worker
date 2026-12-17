@@ -1,94 +1,90 @@
 #!/bin/bash
 
-# Leer variables de entorno (con valores predeterminados)
+# Read environment variables with safe defaults
 CONTROL_HOST=${CONTROL_HOST:-localhost}
 CIFS_USER=${CIFS_USER:-wisrovi}
 CIFS_PASS=${CIFS_PASS:-wyoloservice}
+CIFS_PORT=${CIFS_PORT:-23449}
+MINIO_PORT=${MINIO_PORT:-23439}
 
-# Imprimir variables de entorno para depuración
+# Print Samba target without leaking plaintext credentials in container logs
 echo
-echo "╭────────────── Credenciales Samba ──────────────╮"
+echo "╭────────────── Samba Configuration ─────────────╮"
 echo "│ control_server_HOST : $(printf '%-26s' "$CONTROL_HOST") │"
 echo "│ USER                : $(printf '%-26s' "$CIFS_USER") │"
-echo "│ PASS                : $(printf '%-26s' "$CIFS_PASS") │"
+echo "│ PASS                : $(printf '%-26s' "********") │"
 echo "╰────────────────────────────────────────────────╯"
 
-# Instalar paquetes necesarios si no están disponibles
 if ! command -v mount.cifs &> /dev/null; then
-    echo "Instalando cifs-utils..."
+    echo "Installing cifs-utils..."
     apt-get update && apt-get install -y cifs-utils
 fi
 
 echo
-echo "Montando /wyolo/control_server ..."
+echo "Mounting /wyolo/control_server ..."
 
 FOLDER_MOUNT_DATASETS=/wyolo/control_server/datasets
 FOLDER_MOUNT_CONFIG=/wyolo/control_server/config_versions
 FOLDER_MOUNT_DB=/wyolo/control_server/api_database
 
-# Crear directorio de montaje
-mkdir -p $FOLDER_MOUNT_DATASETS
-mkdir -p $FOLDER_MOUNT_CONFIG
-mkdir -p $FOLDER_MOUNT_DB
+mkdir -p "$FOLDER_MOUNT_DATASETS" "$FOLDER_MOUNT_CONFIG" "$FOLDER_MOUNT_DB"
 
-umount $FOLDER_MOUNT_DATASETS
-umount $FOLDER_MOUNT_CONFIG
-umount $FOLDER_MOUNT_DB
+umount "$FOLDER_MOUNT_DATASETS" 2>/dev/null || true
+umount "$FOLDER_MOUNT_CONFIG" 2>/dev/null || true
+umount "$FOLDER_MOUNT_DB" 2>/dev/null || true
 
-chmod 777 -R $FOLDER_MOUNT_DATASETS
-chmod 777 -R $FOLDER_MOUNT_CONFIG
-chmod 777 -R $FOLDER_MOUNT_DB
+chmod 777 -R "$FOLDER_MOUNT_DATASETS" "$FOLDER_MOUNT_CONFIG" "$FOLDER_MOUNT_DB" 2>/dev/null || true
 
-# Probar diferentes métodos de montaje que usa Nautilus
-echo "Intentando montaje en control_server"
+mount_share() {
+    local share_name="$1"
+    local target_dir="$2"
+    local base_opts="username=${CIFS_USER},password=${CIFS_PASS},port=${CIFS_PORT},file_mode=0777,dir_mode=0777,iocharset=utf8,noserverino,soft,timeo=150,retrans=3"
 
-# Probar diferentes configuraciones de montaje
-echo "Probando configuración 1: vers=3.0"
-# MOUNT_OPTS="username=$CIFS_USER,password=$CIFS_PASS,port=23449,file_mode=0777,dir_mode=0777,iocharset=utf8,uid=$(id -u),gid=$(id -g),vers=3.0,soft"
-MOUNT_OPTS="username=$CIFS_USER,password=$CIFS_PASS,port=23449,file_mode=0777,dir_mode=0777,iocharset=utf8"
+    echo "Mounting ${share_name} at ${target_dir}..."
+    if mount -t cifs "//${CONTROL_HOST}/${share_name}" "${target_dir}" -o "${base_opts},vers=3.0" 2>/dev/null; then
+        return 0
+    fi
+    if mount -t cifs "//${CONTROL_HOST}/${share_name}" "${target_dir}" -o "${base_opts},vers=2.1" 2>/dev/null; then
+        return 0
+    fi
+    if mount -t cifs "//${CONTROL_HOST}/${share_name}" "${target_dir}" -o "username=${CIFS_USER},password=${CIFS_PASS},port=${CIFS_PORT},file_mode=0777,dir_mode=0777,iocharset=utf8"; then
+        return 0
+    fi
+    echo "Error mounting ${share_name} from //${CONTROL_HOST}/${share_name}"
+    return 1
+}
 
-# Montar cada share con manejo de errores
-echo "Montando datasets en $FOLDER_MOUNT_DATASETS..."
-mount -t cifs //$CONTROL_HOST/datasets $FOLDER_MOUNT_DATASETS -o $MOUNT_OPTS || echo "Error montando datasets"
-ln -sf $FOLDER_MOUNT_DATASETS /datasets 2>/dev/null || true
+mount_share "datasets" "$FOLDER_MOUNT_DATASETS"
+DATASETS_MOUNT_RC=$?
+ln -sf "$FOLDER_MOUNT_DATASETS" /datasets 2>/dev/null || true
 
-echo "Montando config_versions en $FOLDER_MOUNT_CONFIG..."
-mount -t cifs //$CONTROL_HOST/config_versions $FOLDER_MOUNT_CONFIG -o $MOUNT_OPTS || echo "Error montando config_versions"
+mount_share "config_versions" "$FOLDER_MOUNT_CONFIG" || true
+mount_share "api_database" "$FOLDER_MOUNT_DB" || true
 
-echo "Montando api_database en $FOLDER_MOUNT_DB..."
-mount -t cifs //$CONTROL_HOST/api_database $FOLDER_MOUNT_DB -o $MOUNT_OPTS || echo "Error montando api_database"
-
-# echo
-# echo "Contenido de los montajes hechos:"
-# ls -la $FOLDER_MOUNT_DATASETS
-# echo
-# ls -la $FOLDER_MOUNT_CONFIG
-# echo
-# ls -la $FOLDER_MOUNT_DB
-
-# poner la config para dvc en /app/dvc/config
 mkdir -p /app/.dvc
 cat << EOF > /app/.dvc/config
 [core]
     autostage = true
     remote = minio
 
-[remote "control_server"]
+[remote "minio"]
     url = s3://dvcstorage
-    endpointurl = //$CONTROL_HOST:23444
-    access_key_id = $CIFS_USER
-    secret_access_key = $CIFS_PASS
+    endpointurl = http://${CONTROL_HOST}:${MINIO_PORT}
+    access_key_id = ${CIFS_USER}
+    secret_access_key = ${CIFS_PASS}
     jobs = 8
     read_timeout = 300
 EOF
 
-# Validar que los montajes sean funcionales e intentar tocar un archivo de control
-echo "Validando permisos de escritura en los montajes CIFS..."
-touch "$FOLDER_MOUNT_DATASETS/.mount_test" 2>/dev/null
-if [ $? -eq 0 ]; then
-    rm "$FOLDER_MOUNT_DATASETS/.mount_test"
-    echo "✓ Verificación exitosa: Directorios montados con permisos de escritura."
-else
-    echo "⚠️ ADVERTENCIA: No se pudo verificar la escritura en el recurso Samba. El entrenamiento podría fallar si se requieren permisos de escritura en el volumen montado."
+echo "Validating CIFS mount status and write permissions..."
+if grep -qs " ${FOLDER_MOUNT_DATASETS} " /proc/mounts; then
+    if touch "${FOLDER_MOUNT_DATASETS}/.mount_test_$$" 2>/dev/null; then
+        rm -f "${FOLDER_MOUNT_DATASETS}/.mount_test_$$"
+        echo "✓ Verification succeeded: CIFS shares mounted with write permissions."
+    else
+        echo "⚠️ WARNING: CIFS share is mounted read-only or write probe failed."
+    fi
+elif [ "$CONTROL_HOST" != "localhost" ] && [ "$DATASETS_MOUNT_RC" -ne 0 ]; then
+    echo "❌ ERROR: CIFS datasets share failed to mount at ${FOLDER_MOUNT_DATASETS}."
+    exit 1
 fi
-

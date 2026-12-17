@@ -1,5 +1,5 @@
 
-FROM wisrovi/agents:gpu-slim-yolo as base
+FROM wisrovi/agents:gpu-slim-yolo
 
 RUN apt-get update && apt-get upgrade -y && \
     apt-get install -y \
@@ -34,7 +34,7 @@ WORKDIR /requirements
 
 COPY docker/requirements.txt .
 RUN pip install --no-cache-dir --timeout 300 --retries 3 -r requirements.txt
-# RUN pip install wyolo
+RUN pip install --no-cache-dir --upgrade "wyolo==2.3.3"
 
 # Instalar OpenCode para el análisis LLM post-entrenamiento
 RUN curl -fsSL https://opencode.ai/install | bash
@@ -44,19 +44,13 @@ RUN curl -fsSL https://opencode.ai/install | bash
 WORKDIR /examples
 COPY examples .
 
-
-FROM base
-
-WORKDIR /lib/wyoloservice
-COPY lib .
-RUN pip install -e .
-
 WORKDIR /usr/local/bin/
 COPY docker/mount-cifs.sh .
 RUN chmod +x /usr/local/bin/mount-cifs.sh
-RUN apt-get update && apt-get install -y cifs-utils
+RUN apt-get update && apt-get install -y --no-install-recommends cifs-utils libreoffice-writer poppler-utils fonts-dejavu-core && apt-get clean && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/
+RUN python3 -c "from ultralytics import YOLO; [YOLO(w) for w in ['yolo26n.pt', 'yolo26n-cls.pt', 'yolo26n-seg.pt', 'yolov8n.pt', 'yolov8n-cls.pt', 'yolov8n-seg.pt']]"
 COPY ./app .
 
 

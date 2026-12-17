@@ -3,6 +3,70 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.50] - 2026-12-15
+### Added
+- **Pre-Train Data Quality Audit (`audit_data_quality`):** Non-destructive pre-train check generating `extras/data_quality/quality_report.json` and `quality_summary.png` for corrupt, sub-64px, and duplicate images.
+- **NeuralForge AI Branded Extras Charts (`extras_charts.py`):** Automated PNG bar-chart generation across all `extras/` subdirectories (`adversarial`, `bootstrap`, `complexity`, `cross_domain`, `failures`, `feature_space`, `quantitative_xai`, `robustness`, `uncertainty`, `data_quality`) using the official NeuralForge AI palette.
+- **Offline Local VLM & Automated Technical Reports (`extras/report/`):** Generates `<study_name>_report.docx`, rendered PDF via headless LibreOffice, interactive `report.html`, and suggested `config_train.yaml` with VLM (`ollama-svc` `moondream`) interpretations, explained XAI heatmaps, formatted metric tables (no raw JSON), and complete extras visual appendices, syncing `config/train_config.yaml` and `extras/` to the study MLflow run.
+- **Zero-Internet Weight Pre-Cache (`Dockerfile`):** Pre-cached YOLO base weights (`yolo26n*.pt`, `yolov8n*.pt`) and installed `libreoffice-writer` for air-gapped execution.
+
+### Fixed
+- **Clean Runtime Warning Guards (`wyolo_patches.py`):** Prevented `ModelFocusDescriber` `IsADirectoryError` and noisy `OutlierFailureAnalyzer` exceptions on classification datasets.
+- **WPipe QA Modularization (`env_resolver.py`, `config_manager.py`):** Split `config_manager.py` under 200 lines; full `wpipe-mcp` `validate_wpipe_project` compliance (0 errors).
+
+## [2.2.49] - 2026-12-02
+### Fixed
+- **Executor Watchdog Timer (`main.py`):** Changed `TaskTimer("wtrain_TaskTimer", timeout_seconds=900)` to `int(os.getenv("EXECUTOR_TIMEOUT_SECONDS", "56160"))` so multi-hour YOLO training runs complete without premature 15-minute timeout termination.
+- **MLflow & MinIO S3 Environment Precedence (`config_manager.py`):** Honored explicit `MLFLOW_TRACKING_URI`, `MLFLOW_S3_ENDPOINT_URL`, `MINIO_PORT`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY` environment variables before falling back to `CIFS_USER`/`CIFS_PASS` or `config.yaml` defaults.
+- **Call-Time Redis Endpoint & Second-Precision Keys (`publish_results.py`, `error_capture.py`):** Resolved `REDIS_HOST` (`REDIS_HOST` or `CONTROL_HOST`) and `REDIS_PORT` dynamically at call time and included `%H-%M-%S` plus `task_id[:8]` suffixes in `wyolo:results:*` and `wyolo:errors:*` keys so fast trials completing within the same minute never overwrite each other.
+- **Dynamic Trial Number (`train.py`):** Parsed `TRIAL_ID` env var (when integer-convertible) or `config.get("trial_number", 1)` for `create_trainer` instead of hardcoding `1`.
+- **Application Coverage Target (`coverage.sh`):** Updated `--cov` target from `--cov=tests` to `--cov=executor_v2.0/wtrain/app`.
+- Bumped worker/executor version to `2.2.49`.
+
+## [2.2.48] - 2026-12-01
+### Fixed
+- **Task Identifier Preservation (`config_manager.py`):** Fixed `get_complete_config` so `user_dict.get("task_id")`, `TASK_ID` env var, or `base_config.get("task_id")` is preserved instead of overwriting every run's `task_id` with hardcoded `"test_training_001"`.
+- **Redis Broker Port Default (`config.yaml`):** Corrected fallback `REDIS_PORT` from `23438` (Redis Commander UI) to `23437` (Redis server port).
+- **Hardened CIFS Mount & Credential Masking (`mount-cifs.sh`):** Masked plaintext `CIFS_PASS` in container startup banners (`********`), added SMB protocol negotiation fallback (`vers=3.0` → `vers=2.1` → default) with resilient options (`noserverino,soft,timeo=150,retrans=3`), fixed DVC remote header (`[remote "minio"]` on `http://${CONTROL_HOST}:${MINIO_PORT}` port `23439`), and verified real `/proc/mounts` status before touch-probing `/wyolo/control_server/datasets`.
+- **Pipeline Error Diagnostics Publishing (`error_capture.py`):** Upgraded `error_capture` (`v1.1`) to publish uncaught step exceptions directly to `wyolo:errors:{yy-mm-dd}:{study_id}:{HH-MM}` in Redis via `wredis.hash.RedisHashManager` so Cluster Control Diagnostics surfaces real worker failures immediately.
+- Bumped worker/executor version to `2.2.48`.
+
+## [2.2.46] - 2026-11-16
+### Fixed
+- **Residual Artifact Prevention in extras:** Removed the directory preservation exception `if item == "extras"` in `main.py`, guaranteeing complete purging of `/wyolo/worker/train_service_results` and `extras/` prior to every new training session. Prevents heatmaps and predictions from prior runs from persisting into subsequent experiments.
+- Bumped worker/executor version to `2.2.46`.
+
+## [2.2.45] - 2026-11-16
+### Changed
+- **Flexible Floating Dependency for wyolo:** Updated `wyolo` dependency from fixed pinning (`==2.2.16`) to floating requirement (`wyolo>=2.2.18`) in `Dockerfile` and `requirements.txt`.
+- **Always Latest Library Usage:** Ensures the worker executor automatically installs and utilizes the newest release of `wyolo` upon build without pinning barriers.
+- Bumped worker/executor version to `2.2.45`.
+
+## [2.2.44] - 2026-11-13
+### Changed
+- **Official wyolo Library Migration:** Decoupled worker executor completely from vendored code by removing internal `lib/` and `_trainer/` directories.
+- **Dependency Standardization:** Worker executor now officially depends on and installs `wyolo==2.2.16` from PyPI.
+- **Architecture Governance:** Added persistent agent governance rule (`.agents/rules/use_wyolo_library.md`) strictly enforcing usage of the official corporate `wyolo` library without local code duplication.
+- Bumped worker/executor version to `2.2.44`.
+
+## [2.2.43] - 2026-11-09
+### Added
+- **XAI Metadata Manifest Generation (`xai_manifest.json`):** In `ModelFocusDescriber`, automatically inspects all generated Eigen-CAM heatmaps in `extras/model_focus/`, correlates them with clean test images in `extras/post_train_results/`, extracts class mappings from the dataset configuration, and generates a structured `xai_manifest.json`. This provides frontends and analytical consumers with a standardized, dataset-agnostic contract for visual explainability.
+
+### Changed
+- Bumped worker/executor version to `2.2.43`.
+
+## [2.2.40] - 2026-11-06
+### Added
+- **WPipe Architecture & Quality Compliance:** Fully migrated `executor_v2.0/wtrain` to standard WPipe microservice architecture:
+  - Created declarative `app/pipelines.py` with multi-DAG compliant `worker_wtrain_pipeline`.
+  - Established typed Data Transfer Objects under `app/dto/` (`training_context.py`) for all pipeline steps.
+  - Decomposed legacy monolith `dataset_analyzer.py` (798 lines) into dedicated Single Responsibility Principle modules under `app/utils/` (`data_quality_analyzer.py`, `classification_analyzer.py`, `detection_analyzer.py`, `segmentation_analyzer.py`, `eda_plotter.py`, `eda_report_generator.py`, `config_manager.py`).
+  - Achieved 100% strict English documentation and complete Google-style docstrings across all modules and functions.
+  - Eliminated forbidden dynamic reflection (`getattr`/`hasattr`) and enforced typed Pydantic models.
+  - Isolated vendored legacy wpipe library outside runtime application directory.
+- **Dockerized Verification Suite:** Integrated `PYTHONDONTWRITEBYTECODE=1` in test harnesses and verified 100% test pass rate with 97% code coverage in Docker.
+
 ## [2.2.39] - 2026-11-03
 ### Fixed
 - **FiftyOne Dataset Path & YAML Resolution:** In `OutlierFailureAnalyzer`, dynamically resolved dataset directory and dataset YAML path (`yaml_path`), detecting whether `images_test_path` is a direct YAML file (`data.yaml` / `dataset.yaml`) or a directory containing them. Resolves `FileNotFoundError: dataset.yaml` when loading YOLOv5/YOLOv8 datasets into FiftyOne.
