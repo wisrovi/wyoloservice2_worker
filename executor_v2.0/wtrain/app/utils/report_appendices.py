@@ -10,6 +10,7 @@ from utils.chart_explainer import explain_extras_chart, explain_xai_sample
 from utils.extras_formatter import format_extras_section
 from utils.report_docx_helpers import _shade_cell, add_image_block, add_section_heading, add_styled_table, NAVY_HEX, RGBColor, SLATE_RGB
 from utils.study_telemetry_reader import load_json_dict
+from utils.xai_fp_fn_diagnoser import build_xai_fp_fn_summary_rows, diagnose_eigencam_fp_fn
 
 
 def _add_xai_pair_card(
@@ -62,11 +63,19 @@ def append_xai_and_extras_appendices(
     """
     doc.add_page_break()
     add_section_heading(doc, i18n.get("annex_a_title", "Annex A: Explained XAI Heatmaps"), level=1)
+    fp_fn_rows = build_xai_fp_fn_summary_rows(xai_pairs)
+    if fp_fn_rows:
+        add_section_heading(doc, i18n.get("xai_fp_fn_title", "Annex A.0: FP vs FN Activation Diagnosis"), level=2)
+        add_styled_table(doc, i18n.get("xai_fp_fn_headers", ["Sample", "Center", "Border", "Coverage", "Diagnosis"]), fp_fn_rows)
     xai_entries: List[Dict[str, str]] = []
     qxai = load_json_dict(os.path.join(results_root, "extras", "quantitative_xai", "xai_validation_results.json"))
     del_auc = float(qxai.get("deletion_auc", qxai.get("Deletion AUC Score", 0.5)) or 0.5)
     for idx, (fname, clean_p, heat_p) in enumerate(xai_pairs[:10]):
-        desc = explain_xai_sample(heat_p, fname, del_auc, i18n)
+        diag = diagnose_eigencam_fp_fn(heat_p)
+        diag_note = i18n.get(diag["detail_key"], "{tag} (center={c}, border={b}, cov={cov}%)").format(
+            tag=diag["risk_tag"], c=diag["center_score"], b=diag["border_score"], cov=diag["coverage_pct"],
+        )
+        desc = f"{explain_xai_sample(heat_p, fname, del_auc, i18n)} {diag_note}".strip()
         _add_xai_pair_card(doc, idx, fname, clean_p, heat_p, desc)
         xai_entries.append({"title": f"XAI #{idx + 1}: {fname}", "explanation": desc})
 
