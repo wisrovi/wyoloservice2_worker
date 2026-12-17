@@ -2,7 +2,7 @@
 
 from typing import Any, Dict, List, Tuple
 
-from utils.ollama_vlm_client import describe_image_with_vlm
+from utils.ollama_vlm_client import describe_image_with_vlm, summarize_study_with_llm
 
 
 def _extract_key_numbers(data: Dict[str, Any], limit: int = 4) -> str:
@@ -16,31 +16,57 @@ def _extract_key_numbers(data: Dict[str, Any], limit: int = 4) -> str:
     return ", ".join(parts)
 
 
-def _traffic_light_for_module(module_name: str, data: Dict[str, Any]) -> Tuple[str, str]:
-    """Compute a deterministic traffic-light status and concrete engineering action."""
+def _is_english_literal_description(text: str) -> bool:
+    """Detect literal English captioning output from small VLMs so it is never leaked raw."""
+    low = text.lower()
+    en_markers = ("the image shows", "this image", "in the image", "there is a", "wearing", "holding a", "appears to")
+    return any(m in low for m in en_markers)
+
+
+def _clean_vlm_insight(raw_vlm: str, fallback_context: str, i18n: Dict[str, Any]) -> str:
+    """Translate or discard literal English VLM descriptions using i18n rewrite prompts."""
+    cleaned = (raw_vlm or "").strip()
+    if not cleaned:
+        return ""
+    if _is_english_literal_description(cleaned):
+        tpl = i18n.get("vlm_rewrite_prompt", "Summarize in 1 technical XAI sentence: {cleaned}. Context: {fallback_context}")
+        translated = summarize_study_with_llm(tpl.format(cleaned=cleaned, fallback_context=fallback_context), "")
+        if translated and not _is_english_literal_description(translated):
+            return translated
+        return ""
+    return cleaned
+
+
+def _traffic_light_for_module(module_name: str, data: Dict[str, Any], i18n: Dict[str, Any]) -> Tuple[str, str]:
+    """Compute a deterministic traffic-light status and engineering action from i18n."""
     if module_name == "quantitative_xai":
         del_auc = float(data.get("deletion_auc", data.get("Deletion AUC Score", 0.5)) or 0.5)
         if del_auc <= 0.30:
-            return "OPTIMAL", "High causal faithfulness on activated object regions."
-        if del_auc <= 0.55:
-            return "ATTENTION", "Moderate faithfulness; inspect background activation."
-        return "CRITICAL", "Low XAI faithfulness; expand clean samples and retrain."
+            pair = i18n.get("tl_xai_opt", ["OPTIMAL", "high causal faithfulness."])
+        elif del_auc <= 0.55:
+            pair = i18n.get("tl_xai_att", ["ATTENTION", "moderate faithfulness."])
+        else:
+            pair = i18n.get("tl_xai_crit", ["CRITICAL", "low faithfulness; retrain."])
+        return str(pair[0]), str(pair[1])
     if module_name == "data_quality":
         issues = int(data.get("corrupt_count", 0) or 0) + int(data.get("duplicate_count", 0) or 0)
         if issues == 0:
-            return "OPTIMAL", "Zero corrupt files or cross-split duplicates detected."
-        return "ATTENTION", f"{issues} data issues detected; clean dataset before next run."
+            pair = i18n.get("tl_dq_opt", ["OPTIMAL", "zero corrupt or duplicate files."])
+            return str(pair[0]), str(pair[1])
+        pair = i18n.get("tl_dq_att", ["ATTENTION", "{issues} data issues detected."])
+        return str(pair[0]), str(pair[1]).format(issues=issues)
     if module_name == "uncertainty":
         ece = float(data.get("ece", data.get("mean_variance", 0.08)) or 0.08)
-        if ece <= 0.05:
-            return "OPTIMAL", "Well-calibrated confidence for production thresholds."
-        return "ATTENTION", "Apply temperature scaling or extend training epochs."
+        key = "tl_unc_opt" if ece <= 0.05 else "tl_unc_att"
+        pair = i18n.get(key, ["VERIFIED", "calibrated confidence."])
+        return str(pair[0]), str(pair[1])
     if module_name == "complexity":
-        gflops = float(data.get("gflops", 0.0) or 0.0)
-        if gflops <= 15.0:
-            return "OPTIMAL", "Lightweight footprint suitable for real-time edge inference."
-        return "ATTENTION", "Evaluate TensorRT FP16 quantization to reduce latency."
-    return "VERIFIED", "Audited automatically inside the post-train pipeline."
+        gflops = float(data.get("gflops", data.get("GFLOPs", 0.0)) or 0.0)
+        key = "tl_cmp_opt" if gflops <= 15.0 else "tl_cmp_att"
+        pair = i18n.get(key, ["VERIFIED", "edge compute profiled."])
+        return str(pair[0]), str(pair[1])
+    pair = i18n.get("tl_default", ["VERIFIED", "audited automatically."])
+    return str(pair[0]), str(pair[1])
 
 
 def explain_confusion_matrix(
@@ -52,7 +78,7 @@ def explain_confusion_matrix(
     recall: float,
     i18n: Dict[str, Any],
 ) -> str:
-    """Build a concrete, data-grounded explanation for the confusion matrix figure.
+    """Build a deep expert analysis for the confusion matrix figure without textbook definitions.
 
     Args:
         img_path (str): Path to confusion matrix PNG.
@@ -64,18 +90,21 @@ def explain_confusion_matrix(
         i18n (Dict[str, Any]): Localized string templates.
 
     Returns:
-        str: Formatted explanation text.
+        str: Formatted expert analysis text.
     """
     cls_str = ", ".join(classes[:5])
-    status = "OPTIMAL" if fitness >= 0.75 else ("ATTENTION" if fitness >= 0.50 else "RETRAIN")
-    vlm_obs = describe_image_with_vlm(
+    tpl_key = "cm_expert_high" if fitness >= 0.75 else "cm_expert_low"
+    base_txt = i18n.get(tpl_key, "Accuracy={pct:.1f}% across {n_cls} classes ({cls_str}); Precision={prec:.4f}, Recall={rec:.4f}.").format(
+        pct=fitness * 100.0, n_cls=len(classes), cls_str=cls_str, prec=precision, rec=recall
+    )
+    ctx = f" [Context: classes={cls_str}, fitness={fitness:.4f}, precision={precision:.4f}, recall={recall:.4f}.]"
+    vlm_raw = describe_image_with_vlm(
         img_path,
-        i18n["vlm_confusion_prompt"].format(task=task) + f" Classes: {cls_str}. Precision={precision:.3f}, Recall={recall:.3f}.",
+        i18n.get("vlm_confusion_prompt", "Analyze confusion matrix.").format(task=task, classes=cls_str) + ctx,
         "",
     )
-    obs = f" VLM: {vlm_obs}" if vlm_obs and not vlm_obs.startswith("Confusion matrix") else ""
-    tpl = i18n.get("cm_tpl", "Classes={n_cls} ({cls_str}), Precision={prec:.4f}, Recall={rec:.4f}, Fitness={fit:.4f}, Status={status}.{obs}")
-    return tpl.format(n_cls=len(classes), cls_str=cls_str, prec=precision, rec=recall, fit=fitness, status=status, obs=obs)
+    obs = _clean_vlm_insight(vlm_raw, base_txt, i18n)
+    return f"{base_txt} {obs}".strip() if obs else base_txt
 
 
 def explain_training_curves(
@@ -100,20 +129,14 @@ def explain_training_curves(
     t_loss = csv_metrics.get("train/loss", csv_metrics.get("train/box_loss", 0.0))
     v_loss = csv_metrics.get("val/loss", csv_metrics.get("val/box_loss", 0.0))
     gap = v_loss - t_loss
-    if v_loss > 0 and gap > 0.6:
-        diag = "ATTENTION: elevated train/val gap (early overfitting signal)."
-    elif fitness < 0.35:
-        diag = "UNDERFITTING: apply suggested config_train.yaml in Section 9.1."
-    else:
-        diag = "HEALTHY CONVERGENCE: steady loss reduction aligned with fitness."
-    vlm_obs = describe_image_with_vlm(
-        img_path,
-        i18n["vlm_curves_prompt"] + f" Epochs={epochs}, train_loss={t_loss:.3f}, val_loss={v_loss:.3f}, fitness={fitness:.3f}.",
-        "",
+    tpl_key = "curves_expert_gap" if (v_loss > 0 and gap > 0.55) else ("curves_expert_under" if fitness < 0.45 else "curves_expert_healthy")
+    base_txt = i18n.get(tpl_key, "Epochs={epochs}, train={t_loss:.4f}, val={v_loss:.4f}, gap={gap:+.4f}, fit={fit:.4f}.").format(
+        t_loss=t_loss, v_loss=v_loss, epochs=epochs, fit=fitness, gap=gap
     )
-    obs = f" VLM: {vlm_obs}" if vlm_obs and not vlm_obs.startswith("Training curves") else ""
-    tpl = i18n.get("curves_tpl", "Epochs={epochs}, train={t_loss:.4f}, val={v_loss:.4f}, fit={fit:.4f}, gap={gap:+.4f}. {diag}{obs}")
-    return tpl.format(t_loss=t_loss, v_loss=v_loss, epochs=epochs, fit=fitness, gap=gap, diag=diag, obs=obs)
+    ctx = f" [Context: epochs={epochs}, train_loss={t_loss:.4f}, val_loss={v_loss:.4f}, gap={gap:+.4f}, fitness={fitness:.4f}.]"
+    vlm_raw = describe_image_with_vlm(img_path, i18n.get("vlm_curves_prompt", "Analyze training curves.") + ctx, "")
+    obs = _clean_vlm_insight(vlm_raw, base_txt, i18n)
+    return f"{base_txt} {obs}".strip() if obs else base_txt
 
 
 def explain_xai_sample(
@@ -122,7 +145,7 @@ def explain_xai_sample(
     del_auc: float,
     i18n: Dict[str, Any],
 ) -> str:
-    """Build a structured explanation for an Eigen-CAM heatmap card in Annex A.
+    """Build a conclusive XAI spatial attention analysis for an Eigen-CAM heatmap card.
 
     Args:
         heat_path (str): Path to heatmap image.
@@ -133,14 +156,12 @@ def explain_xai_sample(
     Returns:
         str: Formatted XAI sample explanation.
     """
-    vlm_obs = describe_image_with_vlm(
-        heat_path,
-        i18n["vlm_xai_prompt"].format(fname=fname),
-        "Activation concentrated on target object contours.",
-    )
-    fidelity = "HIGH FOCUS" if del_auc <= 0.35 else "MODERATE FOCUS"
-    tpl = i18n.get("xai_tpl", "Eigen-CAM '{fname}' (Deletion AUC={del_auc:.4f}): {vlm_obs} [{fidelity}]")
-    return tpl.format(fname=fname, del_auc=del_auc, vlm_obs=vlm_obs, fidelity=fidelity)
+    tpl_key = "xai_expert_high" if del_auc <= 0.35 else "xai_expert_mod"
+    base_txt = i18n.get(tpl_key, "Eigen-CAM '{fname}' (Deletion AUC={del_auc:.4f}).").format(fname=fname, del_auc=del_auc)
+    ctx = f" [Context: sample={fname}, deletion_auc={del_auc:.4f}.]"
+    vlm_raw = describe_image_with_vlm(heat_path, i18n.get("vlm_xai_prompt", "Analyze Eigen-CAM focus.").format(fname=fname) + ctx, "")
+    obs = _clean_vlm_insight(vlm_raw, base_txt, i18n)
+    return f"{base_txt} {obs}".strip() if obs else base_txt
 
 
 def explain_extras_chart(
@@ -150,7 +171,7 @@ def explain_extras_chart(
     narrative: str,
     i18n: Dict[str, Any],
 ) -> str:
-    """Build a 3-part specialized explanation for an Annex B module chart.
+    """Build a conclusive expert diagnosis for an Annex B module chart.
 
     Args:
         png_path (str): Path to module chart PNG.
@@ -160,17 +181,16 @@ def explain_extras_chart(
         i18n (Dict[str, Any]): Localized string templates.
 
     Returns:
-        str: Formatted 3-part chart explanation.
+        str: Formatted expert chart analysis.
     """
     purposes = i18n.get("module_purposes", {})
-    purpose = purposes.get(module_name, f"Technical analysis of module '{module_name}'.")
-    nums = _extract_key_numbers(json_data) or "no extra scalar metrics"
-    badge, action = _traffic_light_for_module(module_name, json_data)
-    vlm_obs = describe_image_with_vlm(
-        png_path,
-        i18n["vlm_extras_prompt"].format(module=module_name) + f" Key values: {nums}.",
-        "",
+    purpose = purposes.get(module_name, f"Module '{module_name}'")
+    nums = _extract_key_numbers(json_data) or "N/A"
+    badge_es, action_es = _traffic_light_for_module(module_name, json_data, i18n)
+    base_txt = i18n.get("extras_expert_tpl", "{purpose} ({nums}) -> {badge_es}: {action_es}").format(
+        purpose=purpose, nums=nums, badge_es=badge_es, action_es=action_es
     )
-    obs = f" VLM: {vlm_obs}" if vlm_obs and vlm_obs != narrative else ""
-    tpl = i18n.get("extras_tpl", "{purpose} Values: {nums}. {badge} - {action}{obs}")
-    return tpl.format(purpose=purpose, nums=nums, badge=badge, action=action, obs=obs)
+    ctx = f" [Context: module={module_name}, {nums}, status={badge_es}.]"
+    vlm_raw = describe_image_with_vlm(png_path, i18n.get("vlm_extras_prompt", "Analyze module chart.").format(module=module_name) + ctx, "")
+    obs = _clean_vlm_insight(vlm_raw, base_txt, i18n)
+    return f"{base_txt} {obs}".strip() if obs else base_txt
