@@ -97,6 +97,34 @@ def generate_loss_convergence_chart(results_csv_path: str, output_path: str) -> 
     ax.set_facecolor("#FFFFFF")
     ax.plot(epochs, train_vals, marker="o", color=NF_BLUE, linewidth=2.0, label="Train Loss")
     ax.plot(epochs, val_vals, marker="s", color=NF_AMBER, linewidth=2.0, label="Val Loss")
+    best_i = min(range(len(val_vals)), key=lambda i: val_vals[i])
+    ax.axvline(epochs[best_i], color=NF_EMERALD, linestyle="--", linewidth=1.2, alpha=0.85)
+    ax.annotate(
+        f"Best Epoch {epochs[best_i]}\n(Val={val_vals[best_i]:.3f})",
+        xy=(epochs[best_i], val_vals[best_i]),
+        xytext=(0, -28),
+        textcoords="offset points",
+        ha="center",
+        fontsize=7.5,
+        fontweight="bold",
+        color="#065F46",
+        bbox={"boxstyle": "round,pad=0.25", "fc": "#ECFDF5", "ec": NF_EMERALD, "lw": 0.8},
+        arrowprops={"arrowstyle": "->", "color": NF_EMERALD, "lw": 0.9},
+    )
+    gap_i = max(range(len(epochs)), key=lambda i: val_vals[i] - train_vals[i])
+    max_gap = val_vals[gap_i] - train_vals[gap_i]
+    if max_gap > 0.25:
+        ax.fill_between(epochs, train_vals, val_vals, color="#FCA5A5", alpha=0.22, label=f"Divergence ({max_gap:+.2f})")
+        ax.annotate(
+            f"Max Gap {max_gap:+.2f}",
+            xy=(epochs[gap_i], (val_vals[gap_i] + train_vals[gap_i]) / 2.0),
+            xytext=(12, 8),
+            textcoords="offset points",
+            fontsize=7.5,
+            fontweight="bold",
+            color="#991B1B",
+            bbox={"boxstyle": "round,pad=0.2", "fc": "#FEF2F2", "ec": "#EF4444", "lw": 0.8},
+        )
     ax.set_title("Epoch Convergence: Train vs Validation Loss", fontsize=11, fontweight="bold", color=NF_NAVY, loc="left")
     ax.set_xlabel("Epoch", fontsize=9, color=NF_SLATE)
     ax.set_ylabel("Loss", fontsize=9, color=NF_SLATE)
