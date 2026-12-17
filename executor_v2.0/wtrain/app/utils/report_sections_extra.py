@@ -4,11 +4,13 @@ import os
 from datetime import datetime
 from typing import Any, Dict, List
 from docx import Document
-from docx.oxml import OxmlElement, parse_xml
-from docx.oxml.ns import nsdecls, qn
-from docx.shared import Pt, RGBColor
+from docx.oxml import parse_xml
+from docx.oxml.ns import nsdecls
+from docx.shared import Pt
 
 from utils.report_docx_helpers import NAVY_RGB, SLATE_RGB, _shade_cell, add_section_heading, add_styled_table
+from utils.report_latency_profiler import append_multi_hardware_latency_section
+from utils.report_pagination_guard import apply_dynamic_chapter_header, enforce_strict_widow_orphan_control
 from utils.report_polish import polish_word_layout
 from utils.study_telemetry_reader import load_json_dict
 
@@ -71,9 +73,9 @@ def inject_executive_layers(
     qx = load_json_dict(os.path.join(results_root, "extras", "quantitative_xai", "xai_validation_results.json"))
     prec = csv_metrics.get("metrics/precision(B)", csv_metrics.get("metrics/accuracy_top1", fitness))
     rec = csv_metrics.get("metrics/recall(B)", fitness)
-    gflops = float(comp.get("gflops", 0.0) or 0.0)
+    gflops = float(comp.get("gflops", comp.get("GFLOPs", 0.0)) or 0.0)
     ece = float(unc.get("ece", unc.get("mean_variance", 0.05)) or 0.05)
-    del_auc = float(qx.get("deletion_auc", qx.get("Deletion AUC Score", 0.5)) or 0.5)
+    del_auc = float(qx.get("deletion_auc", qx.get("deletion_auc_score", qx.get("Deletion AUC Score", 0.5))) or 0.5)
 
     anchor_p = doc.paragraphs[16]
     h = anchor_p.insert_paragraph_before(i18n.get("scorecard_title", "Executive KPI Scorecard"), style="Heading 2")
@@ -99,6 +101,7 @@ def append_latency_and_glossary(
     gflops: float,
     classes: List[str],
     i18n: Dict[str, Any],
+    report_dir: str = "",
 ) -> None:
     """Append full multi-class summary (if >2 classes), Edge Latency table, and Annex C Glossary.
 
@@ -116,18 +119,7 @@ def append_latency_and_glossary(
             [[str(idx + 1), cname, "Evaluated"] for idx, cname in enumerate(classes)],
         )
 
-    base_ms = max(1.8, round(gflops * 0.45, 2)) if gflops > 0 else 4.2
-    vram_rec = "4 GB VRAM (Edge / Jetson Orin)" if gflops <= 12.0 else "8+ GB VRAM (NVIDIA RTX / L4)"
-    add_section_heading(doc, i18n.get("latency_title", "Annex C.2: Latency & Hardware Profile"), level=2)
-    add_styled_table(
-        doc,
-        ["Deployment Format", "Est. Latency (ms/img)", "Throughput (FPS)", "Recommended Hardware"],
-        [
-            ["PyTorch FP32 (Base)", f"{base_ms * 1.8:.1f} ms", f"{1000 / (base_ms * 1.8):.0f} FPS", vram_rec],
-            ["TensorRT FP16 (Recommended)", f"{base_ms:.1f} ms", f"{1000 / base_ms:.0f} FPS", vram_rec],
-            ["TensorRT INT8 (Calibrated)", f"{base_ms * 0.6:.1f} ms", f"{1000 / (base_ms * 0.6):.0f} FPS", "Edge / Plant"],
-        ],
-    )
+    append_multi_hardware_latency_section(doc, gflops, i18n, report_dir=report_dir)
 
     add_section_heading(doc, i18n.get("glossary_title", "Annex C: Technical AI Audit Glossary"), level=1)
     default_glossary = [
@@ -169,3 +161,5 @@ def apply_pagination_and_footer(doc: Document, study_name: str, run_id: str) -> 
         run_id (str): MLflow run UUID.
     """
     polish_word_layout(doc, study_name, run_id)
+    apply_dynamic_chapter_header(doc, study_name)
+    enforce_strict_widow_orphan_control(doc)
