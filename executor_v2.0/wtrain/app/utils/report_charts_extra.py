@@ -77,8 +77,10 @@ def generate_final_metrics_bar(
     for bar, val in zip(bars, vals):
         ax.text(bar.get_width() + 1.0, bar.get_y() + bar.get_height() / 2.0, f"{val:.2f}%", va="center", fontsize=8.5, fontweight="bold", color=NF_NAVY)
     ax.set_xlim(0, 116)
-    subtitle = f" — {study_name} ({model_name})" if study_name else ""
-    ax.set_title(f"Métricas Finales de Rendimiento (%){subtitle}", fontsize=10.5, fontweight="bold", color=NF_NAVY, loc="left")
+    ax.set_title("Métricas Finales de Rendimiento (%)", fontsize=10.5, fontweight="bold", color=NF_NAVY, loc="left", pad=16 if study_name else 8)
+    if study_name:
+        sub_txt = f"{study_name} ({model_name})"[:68]
+        ax.text(0.0, 1.02, sub_txt, transform=ax.transAxes, fontsize=8.2, color=NF_SLATE, va="bottom")
     ax.legend(loc="lower right", frameon=False, fontsize=8)
     ax.spines["top"].set_visible(False)
     ax.spines["right"].set_visible(False)
