@@ -13,6 +13,13 @@ from utils.report_charts_advanced import (
     generate_loss_convergence_chart,
     generate_split_balance_chart,
 )
+from utils.confidence_histogram_enricher import append_confidence_histogram_section
+from utils.confusion_matrix_enricher import append_per_class_confusion_section
+from utils.dataset_remediation_advisor import append_dataset_remediation_section
+from utils.failure_thumbnails_enricher import append_failure_thumbnails_section
+from utils.mlflow_history_comparator import append_multi_run_comparison
+from utils.report_compute_estimator import append_compute_cost_section
+from utils.report_qr_helper import append_traceability_qr_block
 from utils.report_docx_helpers import _shade_cell, add_image_block, add_section_heading, add_styled_table
 from utils.report_sections_extra import OFFICIAL_WEB_URL
 from utils.study_telemetry_reader import find_first_file, load_json_dict
@@ -67,11 +74,11 @@ def _shade_status_cells(table: Any, status_col: int) -> None:
             continue
         cell = row.cells[status_col]
         txt = cell.text.upper()
-        if "PASS" in txt or "LOW" in txt or "OPTIMAL" in txt:
+        if any(k in txt for k in ("PASS", "LOW", "OPTIMAL", "ÓPTIMO", "APROBADO", "MEJOR", "ACTUAL", "BAJO")):
             _shade_cell(cell, "DCFCE7")
-        elif "WARN" in txt or "MEDIUM" in txt or "ATTENTION" in txt:
+        elif any(k in txt for k in ("WARN", "MEDIUM", "ATTENTION", "ATENCIÓN", "MODERADO", "EN MEJORA", "HISTÓRICO")):
             _shade_cell(cell, "FEF9C3")
-        elif "FAIL" in txt or "HIGH" in txt or "RETRAIN" in txt:
+        elif any(k in txt for k in ("FAIL", "HIGH", "RETRAIN", "CRÍTICO", "REVISAR", "ALTO")):
             _shade_cell(cell, "FEE2E2")
 
 
@@ -107,7 +114,7 @@ def append_enterprise_audit_chapters(
 
     prec = csv_metrics.get("metrics/precision(B)", csv_metrics.get("metrics/accuracy_top1", fitness))
     rec = csv_metrics.get("metrics/recall(B)", fitness)
-    del_auc = float(qx.get("deletion_auc", qx.get("Deletion AUC Score", 0.5)) or 0.5)
+    del_auc = float(qx.get("deletion_auc", qx.get("deletion_auc_score", qx.get("Deletion AUC Score", 0.5))) or 0.5)
     ece = float(unc.get("ece", unc.get("mean_variance", 0.05)) or 0.05)
     dq_issues = int(dq.get("corrupt_count", 0) or 0) + int(dq.get("duplicate_count", 0) or 0)
 
@@ -120,8 +127,24 @@ def append_enterprise_audit_chapters(
     add_image_block(doc, radar_p, i18n.get("radar_caption", "Figure: 6-Axis Quality Profile"), "", width_inches=4.8)
 
     loss_p = generate_loss_convergence_chart(find_first_file(results_root, ("results.csv",)), os.path.join(report_dir, "loss_comparison.png"))
+    t_loss = float(csv_metrics.get("train/loss", csv_metrics.get("train/box_loss", 0.0)) or 0.0)
+    v_loss = float(csv_metrics.get("val/loss", csv_metrics.get("val/box_loss", 0.0)) or 0.0)
+    gap = v_loss - t_loss
     if loss_p:
         add_image_block(doc, loss_p, i18n.get("loss_curve_caption", "Figure: Epoch Loss Convergence"), "", width_inches=5.4)
+    if v_loss > 0.0:
+        if gap > 0.55:
+            gap_state, gap_msg = "REVISAR", f"Brecha crítica val-train={gap:+.4f} (>0.55): añadir muestras de fondo, ampliar dataset y activar mosaic/weight_decay."
+        elif gap > 0.25:
+            gap_state, gap_msg = "ATENCIÓN", f"Brecha moderada val-train={gap:+.4f}: activar cos_lr=True y aumentar épocas con regularización."
+        else:
+            gap_state, gap_msg = "APROBADO", f"Convergencia equilibrada val-train={gap:+.4f}: generalización estable sin sobreajuste."
+        gap_tbl = add_styled_table(
+            doc,
+            ["Semáforo de Brecha (Gap)", "train/loss", "val/loss", "Diagnóstico y Acción Recomendada"],
+            [[gap_state, f"{t_loss:.4f}", f"{v_loss:.4f}", gap_msg]],
+        )
+        _shade_status_cells(gap_tbl, 0)
 
     split_p = generate_split_balance_chart(ds_stats, os.path.join(report_dir, "class_balance.png"))
     if split_p:
@@ -133,22 +156,28 @@ def append_enterprise_audit_chapters(
         ["Fitness del Modelo", ">= 0.7000", f"{fitness:.4f}", "APROBADO" if fitness >= 0.70 else "EN MEJORA"],
         ["Fidelidad XAI (Del. AUC)", "<= 0.4500", f"{del_auc:.4f}", "APROBADO" if del_auc <= 0.45 else "MODERADO"],
         ["Calibración (ECE)", "<= 0.1000", f"{ece:.4f}", "APROBADO" if ece <= 0.10 else "REVISAR"],
+        ["Brecha de Generalización (Gap)", "<= 0.5500", f"{gap:+.4f}", "APROBADO" if gap <= 0.55 else "REVISAR"],
         ["Seguridad Air-Gapped", "Cero Internet", "NetworkPolicy Activa", "APROBADO"],
     ]
     g_tbl = add_styled_table(doc, i18n.get("gates_headers", ["Compuerta", "Umbral", "Observado", "Estado"]), gates_rows)
     _shade_status_cells(g_tbl, 3)
+    append_per_class_confusion_section(doc, results_root, i18n, _shade_status_cells)
+    append_confidence_histogram_section(doc, results_root, report_dir, i18n)
+    append_failure_thumbnails_section(doc, results_root, i18n)
+    append_dataset_remediation_section(doc, results_root, ds_stats, i18n, _shade_status_cells)
+    append_compute_cost_section(doc, results_root, report_dir, int(csv_metrics.get("epochs", 2) or 2), str(comp.get("model") or ""), i18n)
 
     add_section_heading(doc, i18n.get("risk_heading", "Matriz de Riesgos Técnicos y Plan de Mitigación"), level=2)
     risk_rows = [
         ["Subajuste / Pocas Épocas", "ALTO" if fitness < 0.50 else "BAJO", f"Fitness={fitness:.4f}", "Aplicar config_train.yaml sugerido (Sección 9.1)"],
         ["Sesgo de Fondo en XAI", "MEDIO" if del_auc > 0.40 else "BAJO", f"Deletion AUC={del_auc:.4f}", "Aumentar fondos y reentrenar con mayor resolución"],
-        ["Latencia en Edge / Planta", "BAJO", f"GFLOPs={float(comp.get('gflops', 0.0) or 0.0):.2f}", "Exportar a ONNX y cuantizar TensorRT FP16/INT8"],
+        ["Latencia en Edge / Planta", "BAJO", f"GFLOPs={float(comp.get('gflops', comp.get('GFLOPs', 0.0)) or 0.0):.2f}", "Exportar a ONNX y cuantizar TensorRT FP16/INT8"],
     ]
     r_tbl = add_styled_table(doc, i18n.get("risk_headers", ["Riesgo Detectado", "Severidad", "Evidencia Observada", "Acción de Mitigación"]), risk_rows)
     _shade_status_cells(r_tbl, 1)
 
-    add_section_heading(doc, i18n.get("baseline_heading", "Comparativa frente al Run Anterior (MLflow)"), level=2)
-    doc.add_paragraph(_fetch_previous_run_delta(study_name, run_id, fitness))
+    add_section_heading(doc, i18n.get("baseline_heading", "Comparativa Multi-Run vs Mejor Histórico (MLflow)"), level=2)
+    append_multi_run_comparison(doc, study_name, run_id, fitness, i18n, _shade_status_cells)
 
     add_section_heading(doc, i18n.get("signoff_heading", "Control Documental, Trazabilidad y Contacto Oficial"), level=2)
     add_styled_table(
@@ -162,3 +191,4 @@ def append_enterprise_audit_chapters(
             ["Contacto Enterprise", "ceo@wisrovi.dev"],
         ],
     )
+    append_traceability_qr_block(doc, report_dir, run_id, OFFICIAL_WEB_URL, i18n)
