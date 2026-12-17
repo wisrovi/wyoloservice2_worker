@@ -2,43 +2,18 @@
 
 import os
 from typing import Any, Dict, List, Tuple
+import yaml
 from docx import Document
 from docx.oxml import parse_xml
 from docx.oxml.ns import nsdecls
 
 from utils.report_charts_extra import generate_final_metrics_bar, generate_lr_schedule_chart
 from utils.report_charts_readiness import generate_loss_gap_chart, generate_readiness_gauge_chart
-from utils.report_docx_helpers import _shade_cell, add_image_block, add_section_heading, add_styled_table
+from utils.report_docx_helpers import add_image_block, add_section_heading, add_styled_table
+from utils.report_final_decisions import append_final_action_plan
+from utils.report_polish import apply_cell_padding, shade_annex_status
 from utils.report_sections_extra import OFFICIAL_WEB_URL, add_callout_box
 from utils.study_telemetry_reader import find_first_file, load_json_dict
-
-
-def _apply_cell_padding(doc: Document) -> None:
-    """Set uniform cell margins (top/bottom 70 twips, left/right 110 twips) on tables."""
-    for tbl in doc.tables:
-        tbl_pr = tbl._tbl.tblPr
-        if tbl_pr is not None and tbl_pr.find("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}tblCellMar") is None:
-            mar = parse_xml(
-                f'<w:tblCellMar {nsdecls("w")}>'
-                f'<w:top w:w="70" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/>'
-                f'<w:left w:w="110" w:type="dxa"/><w:right w:w="110" w:type="dxa"/>'
-                f'</w:tblCellMar>'
-            )
-            tbl_pr.append(mar)
-
-
-def _shade_annex_status(table: Any, col_idx: int) -> None:
-    """Apply soft green, amber, or slate cell shading based on Spanish status label."""
-    if table is None:
-        return
-    for row in table.rows[1:]:
-        txt = row.cells[col_idx].text.strip().upper()
-        if txt in ("VERIFICADO", "LISTO", "APROBADO"):
-            _shade_cell(row.cells[col_idx], "DCFCE7")
-        elif txt in ("PARCIAL", "REVISAR", "PENDIENTE"):
-            _shade_cell(row.cells[col_idx], "FEF3C7")
-        else:
-            _shade_cell(row.cells[col_idx], "F1F5F9")
 
 
 def _compute_readiness_breakdown(fitness: float, dq_issues: int, del_auc: float, ece: float) -> Tuple[int, int, int, int, int]:
@@ -64,13 +39,13 @@ def _collect_forensic_rows(results_root: str) -> List[List[str]]:
     """Build consolidated Spanish rows across all post-train forensic JSON modules."""
     specs = [
         ("Calidad de Datos", ("data_quality", "quality_report.json"), lambda d: f"corruptos={d.get('corrupt_count', 0)}, duplicados={d.get('duplicate_count', 0)}"),
-        ("XAI Cuantitativo", ("quantitative_xai", "xai_validation_results.json"), lambda d: f"Del. AUC={_fmt_num(d.get('deletion_auc', d.get('Deletion AUC Score')))}"),
+        ("XAI Cuantitativo", ("quantitative_xai", "xai_validation_results.json"), lambda d: f"Del. AUC={_fmt_num(d.get('deletion_auc', d.get('deletion_auc_score', d.get('Deletion AUC Score'))))}"),
         ("Robustez (Ruido)", ("robustness", "robustness_results.json"), lambda d: f"retención={_fmt_num(d.get('mean_retention', d.get('0')))}"),
         ("Adversarial (FGSM)", ("adversarial", "adversarial_results.json"), lambda d: f"prec_adv={_fmt_num(d.get('adversarial_accuracy', d.get('retention')))}"),
         ("Cambio de Dominio", ("cross_domain", "cross_domain_results.json"), lambda d: f"score={_fmt_num(d.get('target_domain_score', d.get('fid_score')))}"),
         ("Espacio Latente", ("feature_space", "feature_space_results.json"), lambda d: f"silhouette={_fmt_num(d.get('clustering_silhouette', d.get('silhouette_score')))}"),
         ("Incertidumbre (ECE)", ("uncertainty", "uncertainty_results.json"), lambda d: f"var={_fmt_num(d.get('mean_variance', d.get('ece')))}"),
-        ("Complejidad Cómputo", ("complexity", "hardware_profile.json"), lambda d: f"GFLOPs={_fmt_num(d.get('gflops'))}, params={d.get('parameters', 'N/D')}"),
+        ("Complejidad Cómputo", ("complexity", "hardware_profile.json"), lambda d: f"GFLOPs={_fmt_num(d.get('gflops', d.get('GFLOPs')))}, params={d.get('parameters', d.get('Params_M', 'N/D'))}"),
     ]
     rows: List[List[str]] = []
     for label, (sub, fname), fmt in specs:
@@ -144,7 +119,8 @@ def append_deep_forensic_annex(
 
     add_section_heading(doc, i18n.get("forensic_matrix_title", "Anexo D.1: Consolidado Forense de los Módulos I+D"), level=2)
     f_tbl = add_styled_table(doc, ["Módulo Forense I+D", "Indicadores Clave Observados", "Estado"], _collect_forensic_rows(results_root))
-    _shade_annex_status(f_tbl, 2)
+    shade_annex_status(f_tbl, 2)
+    doc.add_paragraph(i18n.get("annex_d1_note", "Forensic summary verified across post-train modules."))
 
     add_section_heading(doc, "Anexo D.2: Checklist de Despliegue a Producción (Go / No-Go)", level=2)
     go_tbl = add_styled_table(
@@ -158,7 +134,8 @@ def append_deep_forensic_annex(
             ["Artefactos Reproducibles (YAML+PDF)", "Generados", "MLflow + S3", "LISTO"],
         ],
     )
-    _shade_annex_status(go_tbl, 3)
+    shade_annex_status(go_tbl, 3)
+    doc.add_paragraph(i18n.get("annex_d2_note", "Go/No-Go gate review completed."))
 
     sweeper = src_cfg.get("sweeper", {}) if isinstance(src_cfg, dict) else {}
     add_section_heading(doc, i18n.get("optuna_title", "Anexo D.3: Espacio de Búsqueda Optuna e Hiperparámetros"), level=2)
@@ -171,6 +148,7 @@ def append_deep_forensic_annex(
             ["Trials Ejecutados", str(sweeper.get("n_trials", 1))],
         ],
     )
+    doc.add_paragraph(i18n.get("annex_d3_note", "Optuna hyperparameter search logged."))
 
     add_section_heading(doc, i18n.get("export_matrix_title", "Anexo D.4: Matriz de Compatibilidad de Exportación"), level=2)
     default_export_rows = [
@@ -183,6 +161,7 @@ def append_deep_forensic_annex(
         ["Runtime Destino", "Precisión", "Caso de Uso Recomendado"],
         i18n.get("export_matrix_rows", default_export_rows),
     )
+    doc.add_paragraph(i18n.get("annex_d4_note", "Target runtime export matrix."))
 
     add_section_heading(doc, i18n.get("security_cert_title", "Anexo D.5: Certificado de Aislamiento Air-Gapped"), level=2)
     add_styled_table(
@@ -196,5 +175,18 @@ def append_deep_forensic_annex(
         ],
     )
 
+    sug_p = os.path.join(report_dir, "config_train.yaml")
+    sug_cfg = yaml.safe_load(open(sug_p, "r", encoding="utf-8")) if os.path.isfile(sug_p) else {}
+    cur_t = src_cfg.get("train", {}) if isinstance(src_cfg, dict) else {}
+    sug_t = sug_cfg.get("train", {}) if isinstance(sug_cfg, dict) else {}
+    if sug_t:
+        add_section_heading(doc, i18n.get("annex_d6_title", "Annex D.6: Current vs Suggested config_train.yaml"), level=2)
+        cmp_rows = [[k, str(cur_t.get(k, "-")), str(sug_t.get(k, "-"))] for k in ("epochs", "imgsz", "batch", "lr0", "cos_lr", "patience") if k in cur_t or k in sug_t]
+        if cmp_rows:
+            add_styled_table(doc, ["Parámetro", "Valor Actual", "Valor Sugerido (config_train.yaml)"], cmp_rows)
+            doc.add_paragraph(i18n.get("annex_d6_note", "Apply suggested config_train.yaml for next training run."))
+
+    epochs_val = int(src_cfg.get("train", {}).get("epochs", 2) if isinstance(src_cfg, dict) else 2)
+    append_final_action_plan(doc, study_name, model_name, task_style, fitness, tr_loss, val_loss, del_auc, epochs_val, i18n)
     add_callout_box(doc, max(0, len(doc.paragraphs) - 1), i18n.get("callout_conc_title", "Conclusiones Ejecutivas"), i18n.get("callout_conc_body", "Auditoría completada."))
-    _apply_cell_padding(doc)
+    apply_cell_padding(doc)
