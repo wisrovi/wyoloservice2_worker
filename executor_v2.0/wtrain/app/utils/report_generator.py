@@ -15,6 +15,9 @@ from utils.report_html_helper import build_html_report
 from utils.report_polish import remove_leading_blank_pages
 from utils.report_sections_extra import append_latency_and_glossary, apply_pagination_and_footer
 from utils.report_template_filler import fill_official_template
+from utils.report_lof_lot_builder import insert_lof_lot_tables, populate_lof_lot_page_numbers
+from utils.report_pagination_guard import validate_pdf_integrity
+from utils.report_toc_builder import extract_pdf_pages_text, insert_toc_table, populate_toc_page_numbers
 from utils.study_telemetry_reader import (
     collect_dataset_stats,
     collect_hardware_info,
@@ -101,7 +104,6 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
     report_dir = os.path.join(results_root, "extras", "report")
     os.makedirs(report_dir, exist_ok=True)
     study_name = str(user_config.sweeper.study_name or "neuralforge_study")
-    task_style = str(user_config.type or "detect")
     model_name = _resolve_model_name(user_config.model)
     safe_study = "".join(c if c.isalnum() or c in "-_" else "_" for c in study_name)
 
@@ -115,6 +117,8 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
     suggested_yaml_text = open(suggested_yaml, "r", encoding="utf-8").read() if os.path.isfile(suggested_yaml) else ""
     src_cfg = yaml.safe_load(open(source_yaml, "r", encoding="utf-8")) if os.path.isfile(source_yaml) else {}
     train_blk = src_cfg.get("train", {}) if isinstance(src_cfg, dict) else {}
+    raw_style = str((src_cfg.get("style") if isinstance(src_cfg, dict) else "") or train_blk.get("task") or user_config.type or "detect")
+    task_style = raw_style if raw_style.lower() != "yolo" else str(train_blk.get("task", "detect"))
 
     dataset_path = str(train_blk.get("data", ""))
     if "/datasets/" in dataset_path:
@@ -150,8 +154,8 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
     remove_leading_blank_pages(doc)
     xai_entries, extras_entries = append_xai_and_extras_appendices(doc, results_root, xai_pairs, i18n)
     comp = load_json_dict(os.path.join(results_root, "extras", "complexity", "hardware_profile.json"))
-    gflops = float(comp.get("gflops", 0.0) or 0.0)
-    append_latency_and_glossary(doc, gflops, ds_stats.get("classes", []), i18n)
+    gflops = float(comp.get("gflops", comp.get("GFLOPs", 0.0)) or 0.0)
+    append_latency_and_glossary(doc, gflops, ds_stats.get("classes", []), i18n, report_dir=report_dir)
     append_enterprise_audit_chapters(doc, results_root, report_dir, study_name, meta["run_id"], fitness, ds_stats, csv_metrics, i18n)
     append_deep_forensic_annex(
         doc, results_root, report_dir, study_name, fitness, csv_metrics,
@@ -159,11 +163,22 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
         task_style=task_style, model_name=model_name,
     )
     _apply_intermediate_page_bg(doc, os.path.join(templates_dir, "paginas_intermedias_word.jpeg"))
+    toc_table, toc_titles = insert_toc_table(doc, i18n)
+    lof_tbl, fig_caps, lot_tbl, tbl_entries = insert_lof_lot_tables(doc, i18n)
     apply_pagination_and_footer(doc, study_name, meta["run_id"])
 
     docx_path = os.path.join(report_dir, f"{safe_study}_report.docx")
     doc.save(docx_path)
     pdf_path = _convert_docx_to_pdf(docx_path, report_dir)
+    if pdf_path and (toc_table is not None or lof_tbl is not None or lot_tbl is not None):
+        pages_text = extract_pdf_pages_text(pdf_path)
+        updated = populate_toc_page_numbers(toc_table, toc_titles, pages_text)
+        updated += populate_lof_lot_page_numbers(lof_tbl, fig_caps, lot_tbl, tbl_entries, pages_text)
+        if updated > 0:
+            doc.save(docx_path)
+            pdf_path = _convert_docx_to_pdf(docx_path, report_dir) or pdf_path
+
+    pdf_integrity = validate_pdf_integrity(pdf_path, report_dir, extract_pdf_pages_text) if pdf_path else {"passed": False}
 
     metrics_rows: List[Tuple[str, str]] = [
         ("Study", study_name), ("Task", task_style), ("Model", model_name), ("Fitness", f"{fitness:.4f}")
@@ -173,4 +188,4 @@ def generate_neuralforge_reports(results_root: str, user_config: Any) -> Dict[st
         study_name, task_style, model_name, fitness, conclusion,
         metrics_rows, xai_entries, extras_entries, hp_rows,
     )
-    return {"docx": docx_path, "pdf": pdf_path, "html": html_path, "config_train_yaml": suggested_yaml}
+    return {"docx": docx_path, "pdf": pdf_path, "html": html_path, "config_train_yaml": suggested_yaml, "pdf_integrity": pdf_integrity}
