@@ -7,8 +7,10 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 
 from utils.chart_explainer import explain_confusion_matrix, explain_training_curves, explain_xai_sample
+from utils.report_results_annotator import annotate_results_png, compose_side_by_side_cm
 from utils.ollama_vlm_client import summarize_study_with_llm
 from utils.report_docx_helpers import add_section_heading, add_styled_table, sanitize_and_enable_toc, set_cell_image, set_cell_text, set_paragraph_text
+from utils.report_polish import fill_batch_visual_tables, replace_template_placeholders
 from utils.report_sections_extra import OFFICIAL_WEB_URL, inject_executive_layers, insert_shaded_code_before
 from utils.study_telemetry_reader import find_first_file, load_json_dict
 
@@ -30,15 +32,14 @@ def _fill_tables(
     fitness = float(meta["fitness"])
     today_str = datetime.utcnow().strftime("%d/%m/%Y")
     classes = ds_stats.get("classes", ["target"])
+    replace_template_placeholders(doc, classes)
 
     t0 = doc.tables[0]
     for row_i, val in [(1, study), (2, f"{model} / {meta['run_id'][:10] or 'local'}"), (3, task),
                        (5, today_str), (6, today_str), (7, str(meta["dataset_path"])), (8, f"Air-Gapped | {OFFICIAL_WEB_URL}")]:
         set_cell_text(t0, row_i, 1, val)
 
-    set_cell_image(doc.tables[1], 0, 0, find_first_file(results_root, ("train_batch0.jpg", "labels.jpg")), 4.8)
-    set_cell_image(doc.tables[2], 0, 0, find_first_file(results_root, ("val_batch0_labels.jpg",)), 4.8)
-    set_cell_image(doc.tables[3], 0, 0, find_first_file(results_root, ("val_batch0_pred.jpg",)), 4.8)
+    fill_batch_visual_tables(doc, results_root, meta, ds_stats, i18n, find_first_file)
     set_cell_image(doc.tables[7], 0, 0, find_first_file(results_root, ("complexity_summary.png",)), 4.6)
 
     t5 = doc.tables[5]
@@ -72,8 +73,9 @@ def _fill_tables(
     m50 = csv_metrics.get("metrics/mAP50(B)", fitness)
     m95 = csv_metrics.get("metrics/mAP50-95(B)", fitness)
 
-    cm_img = find_first_file(results_root, ("confusion_matrix_normalized.png", "confusion_matrix.png"))
-    set_cell_image(doc.tables[10], 0, 0, cm_img, 4.8)
+    cm_norm = find_first_file(results_root, ("confusion_matrix_normalized.png",))
+    cm_img = compose_side_by_side_cm(cm_norm, find_first_file(results_root, ("confusion_matrix.png",)), os.path.join(results_root, "extras", "report", "confusion_matrix_dual.png"))
+    set_cell_image(doc.tables[10], 0, 0, cm_img, 5.6)
     set_paragraph_text(doc, 60, explain_confusion_matrix(cm_img, task, classes, fitness, prec, rec, i18n))
 
     t11 = doc.tables[11]
@@ -84,6 +86,8 @@ def _fill_tables(
         set_cell_text(doc.tables[12], 1, c_i, val)
 
     res_img = find_first_file(results_root, ("results.png",))
+    res_csv = find_first_file(results_root, ("results.csv",))
+    res_img = annotate_results_png(res_img, res_csv, os.path.join(results_root, "extras", "report", "results_annotated.png"))
     set_cell_image(doc.tables[13], 0, 0, res_img, 5.2)
     set_paragraph_text(doc, 69, explain_training_curves(res_img, int(meta["epochs"]), fitness, csv_metrics, i18n))
 
@@ -136,6 +140,7 @@ def fill_official_template(
     fitness = float(meta["fitness"])
     today_str = datetime.utcnow().strftime("%d/%m/%Y")
     classes = ds_stats.get("classes", ["target"])
+    replace_template_placeholders(doc, classes)
     dq = load_json_dict(os.path.join(results_root, "extras", "data_quality", "quality_report.json"))
     dq_txt = f"corrupt={dq.get('corrupt_count', 0)}, small={dq.get('small_count', 0)}, duplicates={dq.get('duplicate_count', 0)}"
     mlflow_url = f"{os.getenv('MLFLOW_TRACKING_URI', 'http://192.168.10.252:23435')} (#run={meta['run_id'] or 'N/A'})"
