@@ -367,6 +367,9 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.53 - 2026-12-18
+- Added `inference_examples_generator.py` to `finalize_extras_and_report` (`extras_report_step.py`), generating tailored `infer_wyolo.py`, `infer_wpipe_microservice.py`, and `infer_ultralytics.py` scripts in `extras/inference_examples/` for the trained `best.pt` model.
+
 ### Version 2.2.52 - 2026-12-18
 - Added `STRICT_EDA_GATE` pre-train blocking support and `SlackNotifier` alerts in `audit_data_quality` (`data_quality_step.py`).
 
