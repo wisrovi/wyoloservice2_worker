@@ -27,7 +27,13 @@ def audit_data_quality(input_data: DatasetUserInput) -> Dict[str, Any]:
     if "/datasets/" in dataset_path:
         dataset_path = os.path.join("/wyolo/control_server/datasets/", dataset_path.split("/datasets/")[-1])
 
-    task_style = str(input_data.user_config.type or "detect").lower()
+    raw_task = str(
+        getattr(input_data.user_config.train, "task", "")
+        or getattr(input_data.user_config, "style", "")
+        or input_data.user_config.type
+        or "detect"
+    ).lower()
+    task_style = "detect" if raw_task == "yolo" else raw_task
     dataset_type = "classification" if "classif" in task_style else "detection"
 
     out_dir = Path("/wyolo/worker/train_service_results/extras/data_quality")
@@ -35,12 +41,13 @@ def audit_data_quality(input_data: DatasetUserInput) -> Dict[str, Any]:
 
     analyzer = DataQualityAnalyzer()
     root = Path(dataset_path)
-    if not root.is_dir():
+    scan_root = root.parent if root.is_file() else root
+    if not scan_root.is_dir():
         summary = {"corrupt_count": 0, "small_count": 0, "duplicate_count": 0, "status": "skipped"}
         return {"data_quality_summary": summary}
 
-    corrupt, small = analyzer.validate_image_quality(root, dataset_type)
-    duplicates = analyzer.detect_duplicates_and_overlaps(root, dataset_type)
+    corrupt, small = analyzer.validate_image_quality(scan_root, dataset_type)
+    duplicates = analyzer.detect_duplicates_and_overlaps(scan_root, dataset_type)
 
     summary = {
         "dataset_path": dataset_path,
