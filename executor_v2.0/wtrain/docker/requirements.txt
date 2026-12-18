@@ -39,4 +39,5 @@ ray[air]
 
 ultralytics==8.4.113
 wyolo>=2.3.3
+wyoloservice-data-prep>=0.4.0
 
