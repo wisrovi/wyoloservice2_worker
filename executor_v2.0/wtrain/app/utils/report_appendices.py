@@ -87,7 +87,7 @@ def append_xai_and_extras_appendices(
         return xai_entries, extras_entries
 
     for subdir in sorted(extras_root.iterdir()):
-        if not subdir.is_dir() or subdir.name in ("report", "post_train_results", "llm", "paper_table_results"):
+        if not subdir.is_dir() or subdir.name in ("report", "post_train_results", "llm", "paper_table_results", "inference_examples"):
             continue
         add_section_heading(doc, f"Anexo B.{len(extras_entries) + 1}: {subdir.name.replace('_', ' ').title()}", level=2)
         json_file = next(iter(sorted(subdir.glob("*.json"))), None)
