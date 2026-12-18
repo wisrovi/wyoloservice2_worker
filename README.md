@@ -367,6 +367,12 @@ If you use this project in academic research, you are required to cite this repo
 
 
 ## Changelog
+### Version 2.2.52 - 2026-12-18
+- Added `STRICT_EDA_GATE` pre-train blocking support and `SlackNotifier` alerts in `audit_data_quality` (`data_quality_step.py`).
+
+### Version 2.2.51 - 2026-12-18
+- Integrated `wyoloservice-data-prep>=0.4.0` in `audit_data_quality` (`data_quality_step.py`) to generate corporate `eda.docx`, `eda.pdf`, `eda.html`, and `eda.json` directly inside `extras/report/` for automatic MLflow artifact synchronization.
+
 ### Version 2.2.50 - 2026-12-15
 *   **Pre-Train Data Quality Audit (`audit_data_quality`):** Added non-destructive dataset audit generating `extras/data_quality/quality_report.json` and `quality_summary.png`.
 *   **NeuralForge AI Branded Extras Charts (`extras_charts.py`):** Automated PNG bar charts for all `extras/` analysis subdirectories.
