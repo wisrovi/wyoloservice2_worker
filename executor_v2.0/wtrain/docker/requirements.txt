@@ -39,5 +39,4 @@ ray[air]
 
 ultralytics==8.4.113
 wyolo>=2.3.3
-wyoloservice-data-prep @ git+https://github.com/wisrovi/wyoloservice2_data_prep.git@DEV-WSRV/QA-architecture-wpipe
 
