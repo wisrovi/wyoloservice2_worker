@@ -10,6 +10,7 @@ from utils.confidence_histogram_enricher import enrich_val_confidences
 from utils.confusion_matrix_enricher import enrich_confusion_matrix
 from utils.failure_thumbnails_enricher import enrich_failure_samples
 from utils.extras_charts import generate_extras_charts
+from utils.inference_examples_generator import generate_inference_examples
 from utils.model_complexity_enricher import enrich_complexity_profile
 from utils.xai_fidelity_enricher import enrich_xai_fidelity
 from utils.wyolo_patches import log_directory_to_mlflow_run, resolve_last_mlflow_run_id
@@ -51,6 +52,15 @@ def finalize_extras_and_report(input_data: UserInput) -> Dict[str, Any]:
         logger.info("Report generator module not yet enabled; skipping report step.")
     except Exception as exc:
         logger.warning(f"Report generation encountered a non-fatal error: {exc}")
+
+    inference_examples: list = []
+    try:
+        inference_examples = generate_inference_examples(
+            results_root=results_root,
+            user_config=input_data.user_config,
+        )
+    except Exception as exc:
+        logger.warning(f"Inference examples generation encountered a non-fatal error: {exc}")
 
     run_id = resolve_last_mlflow_run_id(study_name=study_name)
     if run_id:
