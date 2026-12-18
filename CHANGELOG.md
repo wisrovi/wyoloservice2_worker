@@ -3,6 +3,10 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.53] - 2026-12-18
+### Added
+- **Tailored Python Inference Examples (`extras/inference_examples/`):** Added `generate_inference_examples` (`inference_examples_generator.py`) inside `finalize_extras_and_report` to export ready-to-run `infer_wyolo.py`, `infer_wpipe_microservice.py`, and `infer_ultralytics.py` scripts customized to the trained `best.pt`, `imgsz`, `task`, and dataset classes.
+
 ## [2.2.52] - 2026-12-18
 ### Added
 - **Strict EDA Gate & Slack Alerts (`data_quality_step.py`):** Added optional `STRICT_EDA_GATE` pre-train abort (`dataset_status: 0`) when corporate EDA returns `CRITICAL`, plus `SlackNotifier` alert dispatch when `SLACK_WEBHOOK_URL` is configured.
