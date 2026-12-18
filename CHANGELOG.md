@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
+## [2.2.52] - 2026-12-18
+### Added
+- **Strict EDA Gate & Slack Alerts (`data_quality_step.py`):** Added optional `STRICT_EDA_GATE` pre-train abort (`dataset_status: 0`) when corporate EDA returns `CRITICAL`, plus `SlackNotifier` alert dispatch when `SLACK_WEBHOOK_URL` is configured.
+
+## [2.2.51] - 2026-12-18
+### Added
+- **Corporate Pre-Train EDA Integration (`data_quality_step.py`, `requirements.txt`):** Integrated `wyoloservice-data-prep>=0.4.0` inside `audit_data_quality` (controlled by `ENABLE_CORPORATE_EDA`, default `true`) to generate `eda.docx`, `eda.pdf`, `eda.html`, and `eda.json` inside `/wyolo/worker/train_service_results/extras/report/` for automatic MLflow upload.
+
 ## [2.2.50] - 2026-12-15
 ### Added
 - **Pre-Train Data Quality Audit (`audit_data_quality`):** Non-destructive pre-train check generating `extras/data_quality/quality_report.json` and `quality_summary.png` for corrupt, sub-64px, and duplicate images.
