@@ -71,4 +71,40 @@ def audit_data_quality(input_data: DatasetUserInput) -> Dict[str, Any]:
         f"Data quality audit complete: corrupt={len(corrupt)}, "
         f"small={len(small)}, duplicates={len(duplicates)}"
     )
-    return {"data_quality_summary": summary}
+
+    eda_outputs: Dict[str, Any] = {}
+    if os.getenv("ENABLE_CORPORATE_EDA", "true").lower() in {"1", "true", "yes"}:
+        try:
+            from wyolo_data_prep.eda import EdaConfig, run_corporate_eda
+            from wyolo_data_prep.notifier import SlackNotifier
+
+            templates_dir = Path(__file__).resolve().parents[2] / "templates"
+            bg_img = templates_dir / "paginas_intermedias_word.jpeg"
+            cov_img = templates_dir / "cover_bg.jpeg"
+            eda_cfg = EdaConfig(
+                dataset_path=dataset_path,
+                task_type="classify" if dataset_type == "classification" else task_style,
+                report_dir="/wyolo/worker/train_service_results/extras/report",
+                bg_image_path=str(bg_img) if bg_img.is_file() else None,
+                cover_image_path=str(cov_img) if cov_img.is_file() else None,
+            )
+            eda_outputs = run_corporate_eda(eda_cfg)
+            logger.info(f"Corporate EDA generated in extras/report/: {eda_outputs}")
+
+            slack_url = os.getenv("SLACK_WEBHOOK_URL", "").strip()
+            if slack_url:
+                SlackNotifier(slack_url).send_alert(
+                    f"EDA Corporativo: {Path(dataset_path).name}",
+                    f"Dictamen={eda_outputs.get('verdict')} | Corruptas={len(corrupt)} | Duplicados={len(duplicates)}",
+                    level="warning" if eda_outputs.get("tone") == "CRITICAL" else "info",
+                )
+        except ImportError:
+            logger.info("wyoloservice-data-prep EDA module not installed; skipping corporate EDA.")
+        except Exception as exc:
+            logger.warning(f"Corporate EDA generation encountered a non-fatal error: {exc}")
+
+    if os.getenv("STRICT_EDA_GATE", "false").lower() in {"1", "true", "yes"} and eda_outputs.get("tone") == "CRITICAL":
+        logger.error("STRICT_EDA_GATE triggered: aborting training before GPU execution.")
+        return {"data_quality_summary": summary, "corporate_eda": eda_outputs, "dataset_status": 0}
+
+    return {"data_quality_summary": summary, "corporate_eda": eda_outputs}
