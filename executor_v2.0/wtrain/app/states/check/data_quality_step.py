@@ -88,12 +88,14 @@ def audit_data_quality(input_data: DatasetUserInput) -> Dict[str, Any]:
             templates_dir = Path(__file__).resolve().parents[2] / "templates"
             bg_img = templates_dir / "paginas_intermedias_word.jpeg"
             cov_img = templates_dir / "cover_bg.jpeg"
+            tpl_docx = templates_dir / "report_template.docx"
             eda_cfg = EdaConfig(
                 dataset_path=dataset_path,
                 task_type="classify" if dataset_type == "classification" else task_style,
                 report_dir="/wyolo/worker/train_service_results/extras/report",
                 bg_image_path=str(bg_img) if bg_img.is_file() else None,
                 cover_image_path=str(cov_img) if cov_img.is_file() else None,
+                template_docx_path=str(tpl_docx) if tpl_docx.is_file() else None,
             )
             eda_outputs = run_corporate_eda(eda_cfg)
             logger.info(f"Corporate EDA generated in extras/report/: {eda_outputs}")
