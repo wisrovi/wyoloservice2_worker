@@ -35,6 +35,8 @@ WORKDIR /requirements
 COPY docker/requirements.txt .
 RUN pip install --no-cache-dir --timeout 300 --retries 3 -r requirements.txt
 RUN pip install --no-cache-dir --upgrade "wyolo==2.3.3"
+COPY docker/wyoloservice_data_prep-0.6.0-py3-none-any.whl .
+RUN pip install --no-cache-dir --no-deps wyoloservice_data_prep-0.6.0-py3-none-any.whl
 
 # Instalar OpenCode para el análisis LLM post-entrenamiento
 RUN curl -fsSL https://opencode.ai/install | bash
